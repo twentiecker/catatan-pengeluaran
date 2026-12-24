@@ -369,7 +369,8 @@ h1 {
 }
 
 .primary-button:focus-visible,
-.delete-button:focus-visible {
+.delete-button:focus-visible,
+.edit-button:focus-visible {
   outline: 3px solid #9fc5ad;
   outline-offset: 3px;
 }
@@ -377,6 +378,24 @@ h1 {
 .primary-button span {
   font-size: 18px;
   line-height: 1;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.form-actions .primary-button {
+  width: auto;
+}
+
+.form-actions .secondary-button {
+  min-height: 44px;
+}
+
+.form-actions [hidden] {
+  display: none;
 }
 
 .list-panel {
@@ -419,6 +438,11 @@ h1 {
   justify-content: center;
   color: var(--muted);
   text-align: center;
+}
+
+.empty-state[hidden],
+.expense-list[hidden] {
+  display: none;
 }
 
 .empty-icon {
@@ -502,7 +526,14 @@ h1 {
   white-space: nowrap;
 }
 
-.delete-button {
+.expense-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 2px;
+}
+
+.delete-button,
+.edit-button {
   display: grid;
   width: 34px;
   height: 34px;
@@ -517,9 +548,18 @@ h1 {
   transition: background 140ms ease, color 140ms ease;
 }
 
+.edit-button {
+  color: var(--green);
+}
+
 .delete-button:hover {
   background: #fff0ef;
   color: var(--danger);
+}
+
+.edit-button:hover {
+  background: var(--green-pale);
+  color: var(--green-dark);
 }
 
 footer {

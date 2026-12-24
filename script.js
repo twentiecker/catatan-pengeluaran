@@ -6,6 +6,9 @@ const nameInput = document.querySelector("#name");
 const amountInput = document.querySelector("#amount");
 const dateInput = document.querySelector("#date");
 const categoryInput = document.querySelector("#category");
+const submitExpenseIcon = document.querySelector("#submit-expense-icon");
+const submitExpenseLabel = document.querySelector("#submit-expense-label");
+const cancelEditButton = document.querySelector("#cancel-edit-button");
 const expenseList = document.querySelector("#expense-list");
 const totalElement = document.querySelector("#total");
 const countElement = document.querySelector("#expense-count");
@@ -30,6 +33,7 @@ const dateFormatter = new Intl.DateTimeFormat("id-ID", {
   year: "numeric",
 });
 let persistenceAvailable = true;
+let editingExpenseId = null;
 
 function getToday() {
   const today = new Date();
@@ -118,6 +122,15 @@ function saveExpenses(nextExpenses) {
   }
 }
 
+function resetExpenseForm() {
+  editingExpenseId = null;
+  expenseForm.reset();
+  dateInput.value = getToday();
+  submitExpenseIcon.textContent = "＋";
+  submitExpenseLabel.textContent = "Simpan catatan";
+  cancelEditButton.hidden = true;
+}
+
 function renderExpenses() {
   expenseList.replaceChildren();
   renderCategoryTotals();
@@ -150,16 +163,30 @@ function renderExpenses() {
     amount.className = "expense-amount";
     amount.textContent = rupiahFormatter.format(expense.amount);
 
+    const actions = document.createElement("div");
+    actions.className = "expense-actions";
+
+    const editButton = document.createElement("button");
+    editButton.className = "edit-button";
+    editButton.type = "button";
+    editButton.dataset.id = expense.id;
+    editButton.dataset.action = "edit";
+    editButton.setAttribute("aria-label", `Edit ${expense.name}`);
+    editButton.title = `Edit ${expense.name}`;
+    editButton.textContent = "✎";
+
     const deleteButton = document.createElement("button");
     deleteButton.className = "delete-button";
     deleteButton.type = "button";
     deleteButton.dataset.id = expense.id;
+    deleteButton.dataset.action = "delete";
     deleteButton.setAttribute("aria-label", `Hapus ${expense.name}`);
     deleteButton.title = `Hapus ${expense.name}`;
     deleteButton.textContent = "×";
 
     details.append(name, date);
-    item.append(icon, details, amount, deleteButton);
+    actions.append(editButton, deleteButton);
+    item.append(icon, details, amount, actions);
     expenseList.append(item);
   }
 
@@ -214,27 +241,46 @@ expenseForm.addEventListener("submit", (event) => {
   const date = dateInput.value;
   const category = categoryInput.value;
 
-  const currentTotal = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const existingExpense = editingExpenseId
+    ? expenses.find((expense) => expense.id === editingExpenseId)
+    : null;
+  if (editingExpenseId && !existingExpense) {
+    resetExpenseForm();
+    showNotice("Catatan tidak ditemukan. Silakan pilih kembali.", true);
+    return;
+  }
+
+  const currentTotal = expenses.reduce((sum, expense) => (
+    sum + (expense.id === editingExpenseId ? 0 : expense.amount)
+  ), 0);
   if (!name || !Number.isSafeInteger(amount) || amount <= 0
     || !Number.isSafeInteger(currentTotal + amount) || !date || !categories.includes(category)) {
     showNotice("Isi nama, jumlah Rupiah berupa bilangan bulat positif, tanggal, dan kategori dengan benar.", true);
     return;
   }
 
-  const newExpense = {
-    id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  const savedExpense = {
+    ...(existingExpense || {}),
+    id: existingExpense ? existingExpense.id : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     name,
     amount,
     date,
     category,
   };
+  const nextExpenses = existingExpense
+    ? expenses.map((expense) => expense.id === existingExpense.id ? savedExpense : expense)
+    : [...expenses, savedExpense];
 
-  if (saveExpenses([...expenses, newExpense])) {
-    expenseForm.reset();
-    dateInput.value = getToday();
+  if (saveExpenses(nextExpenses)) {
+    resetExpenseForm();
     renderExpenses();
     nameInput.focus();
   }
+});
+
+cancelEditButton.addEventListener("click", () => {
+  resetExpenseForm();
+  showNotice("", false);
 });
 
 exportButton.addEventListener("click", () => {
@@ -321,13 +367,39 @@ importFileInput.addEventListener("change", async () => {
 });
 
 expenseList.addEventListener("click", (event) => {
-  const button = event.target.closest("button[data-id]");
+  const button = event.target.closest("button[data-id][data-action]");
   if (!button) {
+    return;
+  }
+
+  const expense = expenses.find((item) => item.id === button.dataset.id);
+  if (!expense) {
+    return;
+  }
+
+  if (button.dataset.action === "edit") {
+    editingExpenseId = expense.id;
+    nameInput.value = expense.name;
+    amountInput.value = String(expense.amount);
+    dateInput.value = expense.date;
+    categoryInput.value = expense.category || "Lainnya";
+    submitExpenseIcon.textContent = "✓";
+    submitExpenseLabel.textContent = "Simpan Perubahan";
+    cancelEditButton.hidden = false;
+    nameInput.focus();
+    return;
+  }
+
+  if (button.dataset.action !== "delete"
+    || !window.confirm(`Yakin ingin menghapus "${expense.name}"?`)) {
     return;
   }
 
   const remainingExpenses = expenses.filter((expense) => expense.id !== button.dataset.id);
   if (remainingExpenses.length !== expenses.length && saveExpenses(remainingExpenses)) {
+    if (editingExpenseId === expense.id) {
+      resetExpenseForm();
+    }
     renderExpenses();
   }
 });

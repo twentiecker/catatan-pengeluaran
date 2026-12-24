@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7f2">
+    <title>Catatan Pengeluaran</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <main class="app">
+      <header class="page-header">
+        <div class="brand-mark" aria-hidden="true">↗</div>
+        <div>
+          <p class="eyebrow">KEUANGAN HARIAN</p>
+          <h1>Catatan Pengeluaran</h1>
+          <p class="intro">Catat pengeluaranmu, supaya keuangan tetap terpantau.</p>
+        </div>
+      </header>
+
+      <section class="summary-card" aria-labelledby="summary-title">
+        <div class="summary-icon" aria-hidden="true">Rp</div>
+        <div>
+          <h2 id="summary-title">Total pengeluaran</h2>
+          <p id="total" class="total-amount">Rp0</p>
+        </div>
+        <span class="summary-caption">Semua catatan</span>
+      </section>
+
+      <section class="panel backup-panel" aria-labelledby="backup-title">
+        <div class="backup-copy">
+          <h2 id="backup-title">Cadangkan data</h2>
+          <p>Impor menggabungkan catatan; data yang sudah ada tidak digandakan.</p>
+        </div>
+        <div class="backup-controls">
+          <button id="export-button" class="secondary-button" type="button">Ekspor</button>
+          <button id="import-button" class="secondary-button" type="button">Impor</button>
+          <input id="import-file" type="file" accept=".json,application/json"
+            aria-label="Pilih file JSON untuk diimpor" hidden>
+        </div>
+      </section>
+
+      <section class="panel category-panel" aria-labelledby="category-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">RINGKASAN BULANAN</p>
+            <h2 id="category-title">Total bulan ini per kategori</h2>
+          </div>
+          <span id="month-label" class="count-badge"></span>
+        </div>
+        <ul id="category-totals" class="category-totals" aria-label="Total pengeluaran bulan ini per kategori"></ul>
+      </section>
+
+      <section class="panel form-panel" aria-labelledby="form-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">CATAT YANG KELUAR</p>
+            <h2 id="form-title">Tambah pengeluaran</h2>
+          </div>
+        </div>
+        <form id="expense-form">
+          <div class="form-fields">
+            <label class="field">
+              <span>Nama pengeluaran</span>
+              <input id="name" name="name" type="text" maxlength="80"
+                placeholder="Contoh: Makan siang" autocomplete="off" required>
+            </label>
+            <label class="field">
+              <span>Jumlah (Rupiah)</span>
+              <div class="amount-input">
+                <span aria-hidden="true">Rp</span>
+                <input id="amount" name="amount" type="number" min="1" max="9007199254740991" step="1"
+                  inputmode="numeric" placeholder="25000" required>
+              </div>
+            </label>
+            <label class="field">
+              <span>Tanggal</span>
+              <input id="date" name="date" type="date" required>
+            </label>
+            <label class="field">
+              <span>Kategori</span>
+              <select id="category" name="category" required>
+                <option value="" disabled selected>Pilih kategori</option>
+                <option value="Makan">Makan</option>
+                <option value="Transport">Transport</option>
+                <option value="Belanja">Belanja</option>
+                <option value="Tagihan">Tagihan</option>
+                <option value="Lainnya">Lainnya</option>
+              </select>
+            </label>
+          </div>
+          <button class="primary-button" type="submit">
+            <span aria-hidden="true">＋</span> Simpan catatan
+          </button>
+        </form>
+      </section>
+
+      <section class="panel list-panel" aria-labelledby="list-title">
+        <div class="section-heading list-heading">
+          <div>
+            <p class="eyebrow">RIWAYATMU</p>
+            <h2 id="list-title">Daftar pengeluaran</h2>
+          </div>
+          <span id="expense-count" class="count-badge">0 catatan</span>
+        </div>
+        <p id="notice" class="notice" role="status" aria-live="polite"></p>
+        <div id="empty-state" class="empty-state">
+          <span class="empty-icon" aria-hidden="true">♡</span>
+          <p class="empty-title">Belum ada pengeluaran</p>
+          <p>Catatan yang kamu tambahkan akan muncul di sini.</p>
+        </div>
+        <ul id="expense-list" class="expense-list" aria-label="Daftar catatan pengeluaran"></ul>
+      </section>
+
+      <footer>Data tersimpan di browser pada perangkat ini.</footer>
+    </main>
+  </body>
+</html>

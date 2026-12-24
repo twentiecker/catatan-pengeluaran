@@ -14,7 +14,9 @@ const totalElement = document.querySelector("#total");
 const countElement = document.querySelector("#expense-count");
 const emptyState = document.querySelector("#empty-state");
 const notice = document.querySelector("#notice");
-const monthLabel = document.querySelector("#month-label");
+const summaryMonthInput = document.querySelector("#summary-month");
+const monthTotalElement = document.querySelector("#month-total");
+const monthEmptyNotice = document.querySelector("#month-empty-notice");
 const categoryTotals = document.querySelector("#category-totals");
 const exportButton = document.querySelector("#export-button");
 const importButton = document.querySelector("#import-button");
@@ -198,20 +200,18 @@ function renderExpenses() {
 }
 
 function renderCategoryTotals() {
-  const currentMonth = getToday().slice(0, 7);
+  const selectedMonth = summaryMonthInput.value || getToday().slice(0, 7);
+  const monthlyExpenses = expenses.filter((expense) => expense.date.slice(0, 7) === selectedMonth);
   const totals = new Map(categories.map((category) => [category, 0]));
 
-  for (const expense of expenses) {
-    if (expense.date.slice(0, 7) === currentMonth) {
-      const category = expense.category || "Lainnya";
-      totals.set(category, totals.get(category) + expense.amount);
-    }
+  for (const expense of monthlyExpenses) {
+    const category = expense.category || "Lainnya";
+    totals.set(category, totals.get(category) + expense.amount);
   }
 
-  monthLabel.textContent = new Intl.DateTimeFormat("id-ID", {
-    month: "long",
-    year: "numeric",
-  }).format(new Date());
+  const monthTotal = monthlyExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  monthTotalElement.textContent = rupiahFormatter.format(monthTotal);
+  monthEmptyNotice.hidden = monthlyExpenses.length > 0;
   categoryTotals.replaceChildren();
 
   for (const category of categories) {
@@ -231,6 +231,13 @@ function renderCategoryTotals() {
   }
 }
 
+summaryMonthInput.value = getToday().slice(0, 7);
+summaryMonthInput.addEventListener("change", () => {
+  if (!summaryMonthInput.value) {
+    summaryMonthInput.value = getToday().slice(0, 7);
+  }
+  renderCategoryTotals();
+});
 dateInput.value = getToday();
 renderExpenses();
 

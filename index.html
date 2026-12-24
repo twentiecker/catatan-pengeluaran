@@ -42,14 +42,22 @@
       </section>
 
       <section class="panel category-panel" aria-labelledby="category-title">
-        <div class="section-heading">
+        <div class="section-heading category-heading">
           <div>
             <p class="eyebrow">RINGKASAN BULANAN</p>
-            <h2 id="category-title">Total bulan ini per kategori</h2>
+            <h2 id="category-title">Total pengeluaran per kategori</h2>
           </div>
-          <span id="month-label" class="count-badge"></span>
+          <label class="month-picker">
+            <span>Bulan dan tahun</span>
+            <input id="summary-month" name="summary-month" type="month" required>
+          </label>
         </div>
-        <ul id="category-totals" class="category-totals" aria-label="Total pengeluaran bulan ini per kategori"></ul>
+        <div class="month-total">
+          <span>Total pengeluaran</span>
+          <strong id="month-total">Rp0</strong>
+        </div>
+        <p id="month-empty-notice" class="category-empty-state" hidden>Belum ada pengeluaran</p>
+        <ul id="category-totals" class="category-totals" aria-label="Total pengeluaran per kategori untuk bulan yang dipilih"></ul>
       </section>
 
       <section class="panel form-panel" aria-labelledby="form-title">

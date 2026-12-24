@@ -583,7 +583,12 @@ authForm.addEventListener("submit", async (event) => {
       password: authPasswordInput.value,
     };
     const result = isSignUpMode
-      ? await supabaseClient.auth.signUp({ ...credentials })
+      ? await supabaseClient.auth.signUp({
+        ...credentials,
+        options: {
+          emailRedirectTo: window.location.origin + window.location.pathname,
+        },
+      })
       : await supabaseClient.auth.signInWithPassword(credentials);
     if (result.error) {
       throw result.error;

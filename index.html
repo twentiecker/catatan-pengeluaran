@@ -6,10 +6,53 @@
     <meta name="theme-color" content="#f5f7f2">
     <title>Catatan Pengeluaran</title>
     <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="supabase-config.js"></script>
     <script src="script.js" defer></script>
   </head>
   <body>
-    <main class="app">
+    <main id="loading-view" class="app state-view" role="status">
+      <section class="panel state-panel">
+        <div class="loading-spinner" aria-hidden="true"></div>
+        <p id="loading-message">Memeriksa sesi...</p>
+        <div id="loading-actions" class="loading-actions" hidden>
+          <button id="retry-button" class="secondary-button" type="button" hidden>Coba lagi</button>
+          <button id="loading-sign-out-button" class="secondary-button" type="button" hidden>Keluar</button>
+        </div>
+      </section>
+    </main>
+
+    <main id="auth-view" class="app auth-view" hidden>
+      <header class="page-header">
+        <div class="brand-mark" aria-hidden="true">↗</div>
+        <div>
+          <p class="eyebrow">KEUANGAN HARIAN</p>
+          <h1>Catatan Pengeluaran</h1>
+          <p class="intro">Masuk untuk melihat dan menyimpan catatan pengeluaranmu.</p>
+        </div>
+      </header>
+      <section class="panel auth-panel" aria-labelledby="auth-title">
+        <p class="eyebrow">AKUN SUPABASE</p>
+        <h2 id="auth-title">Masuk</h2>
+        <p id="auth-description" class="auth-description">Gunakan email dan kata sandi akunmu.</p>
+        <form id="auth-form" class="auth-form">
+          <label class="field">
+            <span>Email</span>
+            <input id="auth-email" type="email" autocomplete="email" required>
+          </label>
+          <label class="field">
+            <span>Kata sandi</span>
+            <input id="auth-password" type="password" minlength="6"
+              autocomplete="current-password" required>
+          </label>
+          <button id="auth-submit-button" class="primary-button" type="submit">Masuk</button>
+        </form>
+        <button id="auth-mode-button" class="text-button" type="button">Belum punya akun? Daftar</button>
+        <p id="auth-notice" class="notice" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+
+    <main id="app-view" class="app" hidden>
       <header class="page-header">
         <div class="brand-mark" aria-hidden="true">↗</div>
         <div>
@@ -18,6 +61,10 @@
           <p class="intro">Catat pengeluaranmu, supaya keuangan tetap terpantau.</p>
         </div>
       </header>
+      <div class="account-bar">
+        <span id="account-email"></span>
+        <button id="sign-out-button" class="secondary-button" type="button">Keluar</button>
+      </div>
 
       <section class="summary-card" aria-labelledby="summary-title">
         <div class="summary-icon" aria-hidden="true">Rp</div>
@@ -32,6 +79,10 @@
         <div class="backup-copy">
           <h2 id="backup-title">Cadangkan data</h2>
           <p>Impor menggabungkan catatan; data yang sudah ada tidak digandakan.</p>
+          <div id="local-migration-panel" class="local-migration-panel" hidden>
+            <p id="local-migration-message"></p>
+            <button id="migrate-local-button" class="secondary-button" type="button">Salin data lama ke akun</button>
+          </div>
         </div>
         <div class="backup-controls">
           <button id="export-button" class="secondary-button" type="button">Ekspor</button>
@@ -125,7 +176,7 @@
         <ul id="expense-list" class="expense-list" aria-label="Daftar catatan pengeluaran"></ul>
       </section>
 
-      <footer>Data tersimpan di browser pada perangkat ini.</footer>
+      <footer>Catatan tersimpan di akun Supabase-mu.</footer>
     </main>
   </body>
 </html>

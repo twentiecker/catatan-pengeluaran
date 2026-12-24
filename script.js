@@ -1,11 +1,12 @@
 "use strict";
 
-const STORAGE_KEY = "catatan-pengeluaran-v1";
+const LEGACY_STORAGE_KEY = "catatan-pengeluaran-v1";
 const expenseForm = document.querySelector("#expense-form");
 const nameInput = document.querySelector("#name");
 const amountInput = document.querySelector("#amount");
 const dateInput = document.querySelector("#date");
 const categoryInput = document.querySelector("#category");
+const submitExpenseButton = document.querySelector("#submit-expense-button");
 const submitExpenseIcon = document.querySelector("#submit-expense-icon");
 const submitExpenseLabel = document.querySelector("#submit-expense-label");
 const cancelEditButton = document.querySelector("#cancel-edit-button");
@@ -21,6 +22,27 @@ const categoryTotals = document.querySelector("#category-totals");
 const exportButton = document.querySelector("#export-button");
 const importButton = document.querySelector("#import-button");
 const importFileInput = document.querySelector("#import-file");
+const migrateLocalButton = document.querySelector("#migrate-local-button");
+const localMigrationPanel = document.querySelector("#local-migration-panel");
+const localMigrationMessage = document.querySelector("#local-migration-message");
+const loadingView = document.querySelector("#loading-view");
+const loadingMessage = document.querySelector("#loading-message");
+const loadingSpinner = document.querySelector(".loading-spinner");
+const loadingActions = document.querySelector("#loading-actions");
+const retryButton = document.querySelector("#retry-button");
+const loadingSignOutButton = document.querySelector("#loading-sign-out-button");
+const authView = document.querySelector("#auth-view");
+const authForm = document.querySelector("#auth-form");
+const authEmailInput = document.querySelector("#auth-email");
+const authPasswordInput = document.querySelector("#auth-password");
+const authTitle = document.querySelector("#auth-title");
+const authDescription = document.querySelector("#auth-description");
+const authSubmitButton = document.querySelector("#auth-submit-button");
+const authModeButton = document.querySelector("#auth-mode-button");
+const authNotice = document.querySelector("#auth-notice");
+const appView = document.querySelector("#app-view");
+const accountEmail = document.querySelector("#account-email");
+const signOutButton = document.querySelector("#sign-out-button");
 const categories = ["Makan", "Transport", "Belanja", "Tagihan", "Lainnya"];
 const EXPORT_FORMAT = "catatan-pengeluaran";
 const EXPORT_VERSION = 1;
@@ -34,8 +56,15 @@ const dateFormatter = new Intl.DateTimeFormat("id-ID", {
   month: "long",
   year: "numeric",
 });
-let persistenceAvailable = true;
+
+let supabaseClient = null;
+let currentUser = null;
+let expenses = [];
 let editingExpenseId = null;
+let isSignUpMode = false;
+let isLoadingUserExpenses = false;
+let isAppReady = false;
+let sessionLoadSequence = 0;
 
 function getToday() {
   const today = new Date();
@@ -68,6 +97,89 @@ function showNotice(message, isError) {
   notice.classList.toggle("notice-success", !isError);
 }
 
+function showAuthNotice(message, isError) {
+  authNotice.textContent = message;
+  authNotice.classList.toggle("notice-success", !isError);
+}
+
+function showLoading(message) {
+  loadingView.hidden = false;
+  authView.hidden = true;
+  appView.hidden = true;
+  loadingMessage.textContent = message;
+  loadingSpinner.hidden = false;
+  loadingActions.hidden = true;
+  retryButton.hidden = true;
+  loadingSignOutButton.hidden = true;
+}
+
+function showLoadingError(message, canRetry, canSignOut) {
+  showLoading(message);
+  loadingSpinner.hidden = true;
+  retryButton.hidden = !canRetry;
+  loadingSignOutButton.hidden = !canSignOut;
+  loadingActions.hidden = !canRetry && !canSignOut;
+}
+
+function showAuthView() {
+  loadingView.hidden = true;
+  authView.hidden = false;
+  appView.hidden = true;
+}
+
+function showAppView() {
+  loadingView.hidden = true;
+  authView.hidden = true;
+  appView.hidden = false;
+  accountEmail.textContent = currentUser.email || "";
+}
+
+function errorMessage(error) {
+  return error && typeof error.message === "string"
+    ? error.message
+    : "Terjadi kesalahan yang tidak diketahui.";
+}
+
+function createLocalId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function mapDatabaseExpense(row) {
+  const expense = {
+    id: row.local_id,
+    databaseId: row.id,
+    name: row.name,
+    amount: Number(row.amount),
+    date: row.date,
+    category: row.category || "Lainnya",
+  };
+  if (!expense.databaseId || !isExpense(expense)) {
+    throw new Error("Supabase mengembalikan catatan dengan format yang tidak sesuai.");
+  }
+  return expense;
+}
+
+function toDatabaseExpense(expense, userId) {
+  return {
+    user_id: userId,
+    local_id: expense.id,
+    name: expense.name.trim(),
+    amount: expense.amount,
+    date: expense.date,
+    category: expense.category || "Lainnya",
+  };
+}
+
+function toBackupExpense(expense) {
+  return {
+    id: expense.id,
+    name: expense.name,
+    amount: expense.amount,
+    date: expense.date,
+    category: expense.category || "Lainnya",
+  };
+}
+
 function isImportDocument(value) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
@@ -83,45 +195,68 @@ function isImportDocument(value) {
       && Object.keys(expense).every((key) => allowedExpenseKeys.includes(key)));
 }
 
-function loadExpenses() {
+function readLegacyExpenses() {
   try {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(LEGACY_STORAGE_KEY);
     if (saved === null) {
-      return [];
+      return { expenses: [], error: null };
     }
 
     const parsed = JSON.parse(saved);
-    if (!Array.isArray(parsed) || !parsed.every(isExpense)
-      || !Number.isSafeInteger(parsed.reduce((sum, expense) => sum + expense.amount, 0))) {
-      throw new Error("Format data tidak sesuai.");
+    const total = Array.isArray(parsed)
+      ? parsed.reduce((sum, expense) => sum + expense.amount, 0)
+      : NaN;
+    if (!Array.isArray(parsed) || !parsed.every(isExpense) || !Number.isSafeInteger(total)) {
+      return { expenses: [], error: new Error("Format data lama tidak sesuai.") };
     }
-    return parsed;
+    return { expenses: parsed, error: null };
   } catch (error) {
-    persistenceAvailable = false;
-    showNotice("Data tersimpan tidak dapat dibaca. Catatan baru belum akan menggantikan data tersebut.", true);
-    console.error("Gagal membaca catatan pengeluaran:", error);
-    return [];
+    return { expenses: [], error };
   }
 }
 
-let expenses = loadExpenses();
-
-function saveExpenses(nextExpenses) {
-  if (!persistenceAvailable) {
-    showNotice("Penyimpanan tidak tersedia atau data lama bermasalah. Data lama tidak diubah.", true);
-    return false;
+function renderLocalMigrationPanel() {
+  const result = readLegacyExpenses();
+  if (result.error) {
+    localMigrationPanel.hidden = false;
+    localMigrationMessage.textContent = "Data lama di browser tidak dapat dibaca; data tersebut dibiarkan dan tidak diubah.";
+    migrateLocalButton.hidden = true;
+    console.error("Gagal membaca data lama untuk migrasi:", result.error);
+    return;
   }
 
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextExpenses));
-    expenses = nextExpenses;
-    showNotice("", false);
-    return true;
-  } catch (error) {
-    showNotice("Catatan gagal disimpan. Periksa ruang penyimpanan browser dan coba lagi.", true);
-    console.error("Gagal menyimpan catatan pengeluaran:", error);
-    return false;
+  if (result.expenses.length === 0) {
+    localMigrationPanel.hidden = true;
+    return;
   }
+
+  const existingIds = new Set(expenses.map((expense) => expense.id));
+  const newCount = result.expenses.filter((expense) => !existingIds.has(expense.id)).length;
+  localMigrationPanel.hidden = false;
+  migrateLocalButton.hidden = false;
+  migrateLocalButton.disabled = newCount === 0;
+  localMigrationMessage.textContent = newCount > 0
+    ? `Ada ${result.expenses.length} catatan lama di perangkat; ${newCount} belum ada di akun. Salinan lokal tidak akan dihapus.`
+    : "Semua catatan lama sudah ada di akun. Data di perangkat tetap disimpan.";
+}
+
+async function fetchExpenses(userId) {
+  const { data, error } = await supabaseClient
+    .from("expenses")
+    .select("id,user_id,local_id,name,amount,date,category")
+    .eq("user_id", userId)
+    .order("date", { ascending: false });
+
+  if (error) {
+    throw error;
+  }
+
+  const loadedExpenses = (data || []).map(mapDatabaseExpense);
+  const total = loadedExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  if (!Number.isSafeInteger(total)) {
+    throw new Error("Total pengeluaran melebihi batas angka yang dapat diproses dengan aman.");
+  }
+  return loadedExpenses;
 }
 
 function resetExpenseForm() {
@@ -231,23 +366,309 @@ function renderCategoryTotals() {
   }
 }
 
+async function loadCurrentUserExpenses(user) {
+  const requestId = ++sessionLoadSequence;
+  currentUser = user;
+  isLoadingUserExpenses = true;
+  isAppReady = false;
+  expenses = [];
+  resetExpenseForm();
+  showLoading("Memuat catatan dari akun...");
+
+  try {
+    const loadedExpenses = await fetchExpenses(user.id);
+    if (requestId !== sessionLoadSequence || currentUser?.id !== user.id) {
+      return;
+    }
+
+    expenses = loadedExpenses;
+    isLoadingUserExpenses = false;
+    isAppReady = true;
+    renderExpenses();
+    renderLocalMigrationPanel();
+    showNotice("", false);
+    showAppView();
+  } catch (error) {
+    if (requestId !== sessionLoadSequence || currentUser?.id !== user.id) {
+      return;
+    }
+    isLoadingUserExpenses = false;
+    showLoadingError(`Gagal memuat data dari Supabase: ${errorMessage(error)}`, true, true);
+    console.error("Gagal memuat pengeluaran Supabase:", error);
+  }
+}
+
+async function applyAuthSession(session) {
+  if (!session || !session.user) {
+    sessionLoadSequence += 1;
+    currentUser = null;
+    expenses = [];
+    isLoadingUserExpenses = false;
+    isAppReady = false;
+    editingExpenseId = null;
+    resetExpenseForm();
+    localMigrationPanel.hidden = true;
+    showAuthView();
+    return;
+  }
+
+  if (currentUser?.id === session.user.id && (isLoadingUserExpenses || isAppReady)) {
+    return;
+  }
+  await loadCurrentUserExpenses(session.user);
+}
+
+function setAuthMode(signUpMode) {
+  isSignUpMode = signUpMode;
+  authTitle.textContent = isSignUpMode ? "Buat akun" : "Masuk";
+  authDescription.textContent = isSignUpMode
+    ? "Daftar dengan email dan kata sandi."
+    : "Gunakan email dan kata sandi akunmu.";
+  authSubmitButton.textContent = isSignUpMode ? "Daftar" : "Masuk";
+  authModeButton.textContent = isSignUpMode
+    ? "Sudah punya akun? Masuk"
+    : "Belum punya akun? Daftar";
+  authPasswordInput.autocomplete = isSignUpMode ? "new-password" : "current-password";
+  showAuthNotice("", false);
+}
+
+async function initializeSupabase() {
+  showLoading("Memeriksa konfigurasi dan sesi...");
+  const config = window.CATATAN_SUPABASE_CONFIG;
+  if (!window.supabase || typeof window.supabase.createClient !== "function") {
+    showLoadingError("Supabase JS gagal dimuat. Periksa koneksi internet atau CDN.", false, false);
+    return;
+  }
+  if (!config || typeof config.url !== "string" || typeof config.publishableKey !== "string"
+    || !config.url.trim() || !config.publishableKey.trim()
+    || config.url.includes("YOUR_") || config.publishableKey.includes("YOUR_")) {
+    showLoadingError("Isi Project URL dan publishable key di supabase-config.js.", false, false);
+    return;
+  }
+
+  try {
+    if (!supabaseClient) {
+      supabaseClient = window.supabase.createClient(config.url, config.publishableKey);
+      supabaseClient.auth.onAuthStateChange((_event, session) => {
+        window.setTimeout(() => {
+          applyAuthSession(session).catch((sessionError) => {
+            showLoadingError(`Gagal memeriksa sesi: ${errorMessage(sessionError)}`, true, Boolean(currentUser));
+            console.error("Gagal memproses sesi Supabase:", sessionError);
+          });
+        }, 0);
+      });
+    }
+
+    const { data, error } = await supabaseClient.auth.getSession();
+    if (error) {
+      throw error;
+    }
+    await applyAuthSession(data.session);
+  } catch (error) {
+    showLoadingError(`Gagal terhubung ke Supabase: ${errorMessage(error)}`, true, Boolean(currentUser));
+    console.error("Gagal menginisialisasi Supabase:", error);
+  }
+}
+
+async function signOut() {
+  if (!supabaseClient) {
+    return;
+  }
+  const { error } = await supabaseClient.auth.signOut();
+  if (error) {
+    throw error;
+  }
+  await applyAuthSession(null);
+}
+
+async function refreshCurrentUserExpenses() {
+  if (!currentUser) {
+    throw new Error("Sesi login tidak tersedia.");
+  }
+  const loadedExpenses = await fetchExpenses(currentUser.id);
+  expenses = loadedExpenses;
+  renderExpenses();
+  renderLocalMigrationPanel();
+}
+
+async function saveExpenseToDatabase(expense, existingExpense) {
+  const fields = {
+    name: expense.name,
+    amount: expense.amount,
+    date: expense.date,
+    category: expense.category,
+  };
+  const query = existingExpense
+    ? supabaseClient
+      .from("expenses")
+      .update(fields)
+      .eq("id", existingExpense.databaseId)
+      .eq("user_id", currentUser.id)
+    : supabaseClient
+      .from("expenses")
+      .insert(toDatabaseExpense(expense, currentUser.id));
+  const { data, error } = await query
+    .select("id,local_id,name,amount,date,category")
+    .single();
+
+  if (error) {
+    throw error;
+  }
+  return mapDatabaseExpense(data);
+}
+
+async function addMissingExpensesToDatabase(records) {
+  if (!currentUser) {
+    throw new Error("Masuk sebelum mengimpor catatan.");
+  }
+
+  const knownIds = new Set(expenses.map((expense) => expense.id));
+  const newRecords = [];
+  for (const record of records) {
+    if (knownIds.has(record.id)) {
+      continue;
+    }
+    knownIds.add(record.id);
+    newRecords.push(record);
+  }
+  if (newRecords.length === 0) {
+    return { addedCount: 0, skippedCount: records.length };
+  }
+
+  const currentTotal = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const importTotal = newRecords.reduce((sum, expense) => sum + expense.amount, currentTotal);
+  if (!Number.isSafeInteger(importTotal)) {
+    throw new Error("Total gabungan terlalu besar untuk disimpan dengan aman.");
+  }
+
+  const { error } = await supabaseClient
+    .from("expenses")
+    .upsert(newRecords.map((record) => toDatabaseExpense(record, currentUser.id)), {
+      onConflict: "user_id,local_id",
+      ignoreDuplicates: true,
+    });
+  if (error) {
+    throw error;
+  }
+
+  const uploadedIds = new Set(newRecords.map((record) => record.id));
+  await refreshCurrentUserExpenses();
+  const addedCount = expenses.filter((expense) => uploadedIds.has(expense.id)).length;
+  return { addedCount, skippedCount: records.length - addedCount };
+}
+
 summaryMonthInput.value = getToday().slice(0, 7);
+dateInput.value = getToday();
 summaryMonthInput.addEventListener("change", () => {
   if (!summaryMonthInput.value) {
     summaryMonthInput.value = getToday().slice(0, 7);
   }
   renderCategoryTotals();
 });
-dateInput.value = getToday();
-renderExpenses();
 
-expenseForm.addEventListener("submit", (event) => {
+authModeButton.addEventListener("click", () => setAuthMode(!isSignUpMode));
+
+authForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (!supabaseClient) {
+    showAuthNotice("Supabase belum siap. Muat ulang halaman dan coba lagi.", true);
+    return;
+  }
+
+  authSubmitButton.disabled = true;
+  showAuthNotice("", false);
+  try {
+    const credentials = {
+      email: authEmailInput.value.trim(),
+      password: authPasswordInput.value,
+    };
+    const result = isSignUpMode
+      ? await supabaseClient.auth.signUp({ ...credentials })
+      : await supabaseClient.auth.signInWithPassword(credentials);
+    if (result.error) {
+      throw result.error;
+    }
+
+    if (result.data.session) {
+      await applyAuthSession(result.data.session);
+    } else if (isSignUpMode) {
+      showAuthNotice("Akun dibuat. Periksa email untuk verifikasi sebelum masuk.", false);
+    } else {
+      showAuthNotice("Login berhasil. Memuat data...", false);
+    }
+  } catch (error) {
+    showAuthNotice(`Gagal ${isSignUpMode ? "mendaftar" : "masuk"}: ${errorMessage(error)}`, true);
+    console.error("Autentikasi Supabase gagal:", error);
+  } finally {
+    authSubmitButton.disabled = false;
+  }
+});
+
+retryButton.addEventListener("click", () => {
+  if (currentUser) {
+    loadCurrentUserExpenses(currentUser);
+  } else {
+    initializeSupabase();
+  }
+});
+
+loadingSignOutButton.addEventListener("click", async () => {
+  loadingSignOutButton.disabled = true;
+  try {
+    await signOut();
+  } catch (error) {
+    showLoadingError(`Gagal keluar: ${errorMessage(error)}`, true, true);
+    console.error("Gagal keluar dari Supabase:", error);
+  } finally {
+    loadingSignOutButton.disabled = false;
+  }
+});
+
+signOutButton.addEventListener("click", async () => {
+  signOutButton.disabled = true;
+  try {
+    await signOut();
+  } catch (error) {
+    showNotice(`Gagal keluar: ${errorMessage(error)}`, true);
+    console.error("Gagal keluar dari Supabase:", error);
+  } finally {
+    signOutButton.disabled = false;
+  }
+});
+
+migrateLocalButton.addEventListener("click", async () => {
+  migrateLocalButton.disabled = true;
+  try {
+    const legacy = readLegacyExpenses();
+    if (legacy.error) {
+      throw new Error("Data lama tidak dapat dibaca dan tetap dibiarkan di perangkat.");
+    }
+    const result = await addMissingExpensesToDatabase(legacy.expenses);
+    renderLocalMigrationPanel();
+    showNotice(
+      `${result.addedCount} catatan lokal disalin ke akun; ${result.skippedCount} duplikat dilewati. Data lokal tidak dihapus.`,
+      false,
+    );
+  } catch (error) {
+    showNotice(`Migrasi data lama gagal: ${errorMessage(error)} Data lokal tidak dihapus.`, true);
+    console.error("Gagal menyalin data lokal ke Supabase:", error);
+  } finally {
+    migrateLocalButton.disabled = false;
+    renderLocalMigrationPanel();
+  }
+});
+
+expenseForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentUser) {
+    showNotice("Masuk kembali sebelum menyimpan catatan.", true);
+    return;
+  }
+
   const name = nameInput.value.trim();
   const amount = Number(amountInput.value);
   const date = dateInput.value;
   const category = categoryInput.value;
-
   const existingExpense = editingExpenseId
     ? expenses.find((expense) => expense.id === editingExpenseId)
     : null;
@@ -266,22 +687,28 @@ expenseForm.addEventListener("submit", (event) => {
     return;
   }
 
-  const savedExpense = {
-    ...(existingExpense || {}),
-    id: existingExpense ? existingExpense.id : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    name,
-    amount,
-    date,
-    category,
-  };
-  const nextExpenses = existingExpense
-    ? expenses.map((expense) => expense.id === existingExpense.id ? savedExpense : expense)
-    : [...expenses, savedExpense];
-
-  if (saveExpenses(nextExpenses)) {
+  submitExpenseButton.disabled = true;
+  try {
+    const expense = {
+      id: existingExpense ? existingExpense.id : createLocalId(),
+      name,
+      amount,
+      date,
+      category,
+    };
+    const savedExpense = await saveExpenseToDatabase(expense, existingExpense);
+    expenses = existingExpense
+      ? expenses.map((item) => item.id === existingExpense.id ? savedExpense : item)
+      : [...expenses, savedExpense];
     resetExpenseForm();
     renderExpenses();
+    showNotice(existingExpense ? "Perubahan berhasil disimpan." : "Catatan berhasil disimpan.", false);
     nameInput.focus();
+  } catch (error) {
+    showNotice(`Gagal menyimpan catatan ke Supabase: ${errorMessage(error)}`, true);
+    console.error("Gagal menyimpan catatan Supabase:", error);
+  } finally {
+    submitExpenseButton.disabled = false;
   }
 });
 
@@ -290,12 +717,20 @@ cancelEditButton.addEventListener("click", () => {
   showNotice("", false);
 });
 
-exportButton.addEventListener("click", () => {
+exportButton.addEventListener("click", async () => {
+  if (!currentUser) {
+    showNotice("Masuk kembali sebelum mengekspor data.", true);
+    return;
+  }
+  exportButton.disabled = true;
   try {
+    expenses = await fetchExpenses(currentUser.id);
+    renderExpenses();
+    renderLocalMigrationPanel();
     const exportData = {
       format: EXPORT_FORMAT,
       version: EXPORT_VERSION,
-      expenses,
+      expenses: expenses.map(toBackupExpense),
     };
     const blob = new Blob([JSON.stringify(exportData, null, 2)], {
       type: "application/json",
@@ -308,10 +743,12 @@ exportButton.addEventListener("click", () => {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
-    showNotice("File JSON berhasil diekspor.", false);
+    showNotice("Data akun berhasil diekspor ke file JSON.", false);
   } catch (error) {
-    showNotice("File JSON gagal dibuat. Coba lagi.", true);
-    console.error("Gagal mengekspor catatan pengeluaran:", error);
+    showNotice(`Gagal mengekspor data dari Supabase: ${errorMessage(error)}`, true);
+    console.error("Gagal mengekspor data Supabase:", error);
+  } finally {
+    exportButton.disabled = false;
   }
 });
 
@@ -322,7 +759,7 @@ importFileInput.addEventListener("change", async () => {
   if (!file) {
     return;
   }
-
+  importButton.disabled = true;
   try {
     let importedData;
     try {
@@ -330,52 +767,27 @@ importFileInput.addEventListener("change", async () => {
     } catch (error) {
       throw new Error("File tidak dapat dibaca sebagai JSON yang valid.");
     }
-
     if (!isImportDocument(importedData)) {
       throw new Error("Format file tidak sesuai. Pilih file hasil Ekspor aplikasi.");
     }
 
-    const mergedExpenses = [...expenses];
-    const knownIds = new Set(expenses.map((expense) => expense.id));
-    let addedCount = 0;
-    let duplicateCount = 0;
-
-    for (const expense of importedData.expenses) {
-      if (knownIds.has(expense.id)) {
-        duplicateCount += 1;
-      } else {
-        knownIds.add(expense.id);
-        mergedExpenses.push(expense);
-        addedCount += 1;
-      }
-    }
-
-    if (addedCount === 0) {
-      showNotice(`Tidak ada catatan baru. ${duplicateCount} duplikat dilewati.`, false);
-      return;
-    }
-
-    const mergedTotal = mergedExpenses.reduce((sum, expense) => sum + expense.amount, 0);
-    if (!Number.isSafeInteger(mergedTotal)) {
-      showNotice("Impor dibatalkan karena total gabungan terlalu besar untuk disimpan dengan aman.", true);
-      return;
-    }
-
-    if (saveExpenses(mergedExpenses)) {
-      renderExpenses();
-      showNotice(`${addedCount} catatan ditambahkan; ${duplicateCount} duplikat dilewati.`, false);
-    }
+    const result = await addMissingExpensesToDatabase(importedData.expenses);
+    showNotice(
+      `${result.addedCount} catatan diimpor ke akun; ${result.skippedCount} duplikat dilewati.`,
+      false,
+    );
   } catch (error) {
-    showNotice(error.message || "Impor gagal. Periksa file lalu coba lagi.", true);
-    console.error("Gagal mengimpor catatan pengeluaran:", error);
+    showNotice(`Gagal mengimpor data ke Supabase: ${errorMessage(error)}`, true);
+    console.error("Gagal mengimpor data Supabase:", error);
   } finally {
     importFileInput.value = "";
+    importButton.disabled = false;
   }
 });
 
-expenseList.addEventListener("click", (event) => {
+expenseList.addEventListener("click", async (event) => {
   const button = event.target.closest("button[data-id][data-action]");
-  if (!button) {
+  if (!button || !currentUser) {
     return;
   }
 
@@ -402,11 +814,34 @@ expenseList.addEventListener("click", (event) => {
     return;
   }
 
-  const remainingExpenses = expenses.filter((expense) => expense.id !== button.dataset.id);
-  if (remainingExpenses.length !== expenses.length && saveExpenses(remainingExpenses)) {
+  button.disabled = true;
+  try {
+    const { data, error } = await supabaseClient
+      .from("expenses")
+      .delete()
+      .eq("id", expense.databaseId)
+      .eq("user_id", currentUser.id)
+      .select("id")
+      .maybeSingle();
+    if (error) {
+      throw error;
+    }
+    if (!data) {
+      throw new Error("Catatan tidak ditemukan atau tidak dapat dihapus.");
+    }
+
+    expenses = expenses.filter((item) => item.id !== expense.id);
     if (editingExpenseId === expense.id) {
       resetExpenseForm();
     }
     renderExpenses();
+    showNotice("Catatan berhasil dihapus.", false);
+  } catch (error) {
+    showNotice(`Gagal menghapus catatan dari Supabase: ${errorMessage(error)}`, true);
+    console.error("Gagal menghapus catatan Supabase:", error);
+  } finally {
+    button.disabled = false;
   }
 });
+
+initializeSupabase();

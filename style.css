@@ -18,6 +18,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 body {
   min-width: 0;
   min-height: 100vh;
@@ -38,6 +42,138 @@ input {
   width: min(100% - 40px, 780px);
   margin: 0 auto;
   padding: 54px 0 32px;
+}
+
+.state-view {
+  display: grid;
+  min-height: 100vh;
+  align-items: center;
+  padding-top: 0;
+}
+
+.state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 32px;
+  text-align: center;
+}
+
+.state-panel p {
+  margin-bottom: 0;
+  color: var(--muted);
+}
+
+.loading-spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid #dfe9e1;
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: spin 800ms linear infinite;
+}
+
+.loading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.auth-panel {
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.auth-panel h2 {
+  margin-bottom: 6px;
+  font-size: 22px;
+}
+
+.auth-description {
+  margin-bottom: 22px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.auth-form {
+  display: grid;
+  gap: 15px;
+}
+
+.auth-form .primary-button {
+  width: 100%;
+  margin-top: 3px;
+}
+
+.text-button {
+  margin-top: 16px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.text-button:hover {
+  color: var(--green-dark);
+  text-decoration: underline;
+}
+
+.text-button:focus-visible {
+  border-radius: 3px;
+  outline: 3px solid #9fc5ad;
+  outline-offset: 3px;
+}
+
+.auth-panel .notice {
+  margin-top: 10px;
+}
+
+.account-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin: -12px 0 18px;
+}
+
+.account-bar span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.local-migration-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 11px;
+}
+
+.local-migration-panel p {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--green-dark);
+  font-size: 11px;
+}
+
+.local-migration-panel .secondary-button {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 11px;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .page-header {

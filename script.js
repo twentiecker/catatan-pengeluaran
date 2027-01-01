@@ -6,6 +6,7 @@ const nameInput = document.querySelector("#name");
 const amountInput = document.querySelector("#amount");
 const dateInput = document.querySelector("#date");
 const categoryInput = document.querySelector("#category");
+const jenisInput = document.querySelector("#jenis");
 const submitExpenseButton = document.querySelector("#submit-expense-button");
 const submitExpenseIcon = document.querySelector("#submit-expense-icon");
 const submitExpenseLabel = document.querySelector("#submit-expense-label");
@@ -17,6 +18,8 @@ const emptyState = document.querySelector("#empty-state");
 const notice = document.querySelector("#notice");
 const summaryMonthInput = document.querySelector("#summary-month");
 const monthTotalElement = document.querySelector("#month-total");
+const routineTotalElement = document.querySelector("#routine-total");
+const nonRoutineTotalElement = document.querySelector("#non-routine-total");
 const monthEmptyNotice = document.querySelector("#month-empty-notice");
 const categoryTotals = document.querySelector("#category-totals");
 const exportButton = document.querySelector("#export-button");
@@ -54,6 +57,8 @@ const categories = [
   "Belanja",
   "Lainnya",
 ];
+const expenseTypes = ["Rutin", "Tidak rutin"];
+const DEFAULT_EXPENSE_TYPE = "Tidak rutin";
 const EXPORT_FORMAT = "catatan-pengeluaran";
 const EXPORT_VERSION = 1;
 const rupiahFormatter = new Intl.NumberFormat("id-ID", {
@@ -99,7 +104,8 @@ function isExpense(value) {
     && parsedDate instanceof Date
     && !Number.isNaN(parsedDate.getTime())
     && parsedDate.toISOString().slice(0, 10) === value.date
-    && (value.category === undefined || categories.includes(value.category));
+    && (value.category === undefined || categories.includes(value.category))
+    && (value.jenis === undefined || expenseTypes.includes(value.jenis));
 }
 
 function showNotice(message, isError) {
@@ -162,6 +168,7 @@ function mapDatabaseExpense(row) {
     amount: Number(row.amount),
     date: row.date,
     category: row.category || "Lainnya",
+    jenis: row.jenis ?? DEFAULT_EXPENSE_TYPE,
   };
   if (!expense.databaseId || !isExpense(expense)) {
     throw new Error("Supabase mengembalikan catatan dengan format yang tidak sesuai.");
@@ -177,6 +184,7 @@ function toDatabaseExpense(expense, userId) {
     amount: expense.amount,
     date: expense.date,
     category: expense.category || "Lainnya",
+    jenis: expense.jenis || DEFAULT_EXPENSE_TYPE,
   };
 }
 
@@ -187,6 +195,7 @@ function toBackupExpense(expense) {
     amount: expense.amount,
     date: expense.date,
     category: expense.category || "Lainnya",
+    jenis: expense.jenis || DEFAULT_EXPENSE_TYPE,
   };
 }
 
@@ -196,7 +205,7 @@ function isImportDocument(value) {
   }
 
   const allowedDocumentKeys = ["format", "version", "expenses"];
-  const allowedExpenseKeys = ["id", "name", "amount", "date", "category"];
+  const allowedExpenseKeys = ["id", "name", "amount", "date", "category", "jenis"];
   return value.format === EXPORT_FORMAT
     && value.version === EXPORT_VERSION
     && Array.isArray(value.expenses)
@@ -253,7 +262,7 @@ function renderLocalMigrationPanel() {
 async function fetchExpenses(userId) {
   const { data, error } = await supabaseClient
     .from("expenses")
-    .select("id,user_id,local_id,name,amount,date,category")
+    .select("id,user_id,local_id,name,amount,date,category,jenis")
     .eq("user_id", userId)
     .order("date", { ascending: false });
 
@@ -273,6 +282,7 @@ function resetExpenseForm() {
   editingExpenseId = null;
   expenseForm.reset();
   dateInput.value = getToday();
+  jenisInput.value = DEFAULT_EXPENSE_TYPE;
   submitExpenseIcon.textContent = "＋";
   submitExpenseLabel.textContent = "Simpan catatan";
   cancelEditButton.hidden = true;
@@ -304,7 +314,7 @@ function renderExpenses() {
 
     const date = document.createElement("p");
     date.className = "expense-date";
-    date.textContent = `${dateFormatter.format(new Date(`${expense.date}T00:00:00`))} · ${expense.category || "Lainnya"}`;
+    date.textContent = `${dateFormatter.format(new Date(`${expense.date}T00:00:00`))} · ${expense.category || "Lainnya"} · ${expense.jenis || DEFAULT_EXPENSE_TYPE}`;
 
     const amount = document.createElement("p");
     amount.className = "expense-amount";
@@ -348,14 +358,19 @@ function renderCategoryTotals() {
   const selectedMonth = summaryMonthInput.value || getToday().slice(0, 7);
   const monthlyExpenses = expenses.filter((expense) => expense.date.slice(0, 7) === selectedMonth);
   const totals = new Map(categories.map((category) => [category, 0]));
+  const typeTotals = new Map(expenseTypes.map((jenis) => [jenis, 0]));
 
   for (const expense of monthlyExpenses) {
     const category = expense.category || "Lainnya";
     totals.set(category, totals.get(category) + expense.amount);
+    const jenis = expense.jenis || DEFAULT_EXPENSE_TYPE;
+    typeTotals.set(jenis, typeTotals.get(jenis) + expense.amount);
   }
 
   const monthTotal = monthlyExpenses.reduce((sum, expense) => sum + expense.amount, 0);
   monthTotalElement.textContent = rupiahFormatter.format(monthTotal);
+  routineTotalElement.textContent = rupiahFormatter.format(typeTotals.get("Rutin"));
+  nonRoutineTotalElement.textContent = rupiahFormatter.format(typeTotals.get(DEFAULT_EXPENSE_TYPE));
   monthEmptyNotice.hidden = monthlyExpenses.length > 0;
   categoryTotals.replaceChildren();
 
@@ -507,6 +522,7 @@ async function saveExpenseToDatabase(expense, existingExpense) {
     amount: expense.amount,
     date: expense.date,
     category: expense.category,
+    jenis: expense.jenis,
   };
   const query = existingExpense
     ? supabaseClient
@@ -518,7 +534,7 @@ async function saveExpenseToDatabase(expense, existingExpense) {
       .from("expenses")
       .insert(toDatabaseExpense(expense, currentUser.id));
   const { data, error } = await query
-    .select("id,local_id,name,amount,date,category")
+    .select("id,local_id,name,amount,date,category,jenis")
     .single();
 
   if (error) {
@@ -684,6 +700,7 @@ expenseForm.addEventListener("submit", async (event) => {
   const amount = Number(amountInput.value);
   const date = dateInput.value;
   const category = categoryInput.value;
+  const jenis = jenisInput.value;
   const existingExpense = editingExpenseId
     ? expenses.find((expense) => expense.id === editingExpenseId)
     : null;
@@ -697,7 +714,8 @@ expenseForm.addEventListener("submit", async (event) => {
     sum + (expense.id === editingExpenseId ? 0 : expense.amount)
   ), 0);
   if (!name || !Number.isSafeInteger(amount) || amount <= 0
-    || !Number.isSafeInteger(currentTotal + amount) || !date || !categories.includes(category)) {
+    || !Number.isSafeInteger(currentTotal + amount) || !date || !categories.includes(category)
+    || !expenseTypes.includes(jenis)) {
     showNotice("Isi nama, jumlah Rupiah berupa bilangan bulat positif, tanggal, dan kategori dengan benar.", true);
     return;
   }
@@ -710,6 +728,7 @@ expenseForm.addEventListener("submit", async (event) => {
       amount,
       date,
       category,
+      jenis,
     };
     const savedExpense = await saveExpenseToDatabase(expense, existingExpense);
     expenses = existingExpense
@@ -817,6 +836,7 @@ expenseList.addEventListener("click", async (event) => {
     amountInput.value = String(expense.amount);
     dateInput.value = expense.date;
     categoryInput.value = expense.category || "Lainnya";
+    jenisInput.value = expense.jenis || DEFAULT_EXPENSE_TYPE;
     submitExpenseIcon.textContent = "✓";
     submitExpenseLabel.textContent = "Simpan Perubahan";
     cancelEditButton.hidden = false;

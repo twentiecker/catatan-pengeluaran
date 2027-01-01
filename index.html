@@ -107,6 +107,16 @@
           <span>Total pengeluaran</span>
           <strong id="month-total">Rp0</strong>
         </div>
+        <ul class="expense-type-totals" aria-label="Total pengeluaran berdasarkan jenis">
+          <li class="expense-type-total">
+            <span>Rutin</span>
+            <strong id="routine-total">Rp0</strong>
+          </li>
+          <li class="expense-type-total">
+            <span>Tidak rutin</span>
+            <strong id="non-routine-total">Rp0</strong>
+          </li>
+        </ul>
         <p id="month-empty-notice" class="category-empty-state" hidden>Belum ada pengeluaran</p>
         <ul id="category-totals" class="category-totals" aria-label="Total pengeluaran per kategori untuk bulan yang dipilih"></ul>
       </section>
@@ -150,6 +160,13 @@
                 <option value="Transport">Transport</option>
                 <option value="Belanja">Belanja</option>
                 <option value="Lainnya">Lainnya</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>Jenis</span>
+              <select id="jenis" name="jenis" required>
+                <option value="Rutin">Rutin</option>
+                <option value="Tidak rutin" selected>Tidak rutin</option>
               </select>
             </label>
           </div>

@@ -427,6 +427,38 @@ h1 {
   font-size: 19px;
 }
 
+.expense-type-totals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 13px;
+  padding: 0;
+  list-style: none;
+}
+
+.expense-type-total {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #fcfdfb;
+}
+
+.expense-type-total span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.expense-type-total strong {
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
 .category-empty-state {
   margin: 0 0 13px;
   padding: 10px 12px;
@@ -475,7 +507,7 @@ h1 {
 
 .form-fields {
   display: grid;
-  grid-template-columns: 1.3fr 1fr 1fr 1fr;
+  grid-template-columns: 1.3fr repeat(4, minmax(0, 1fr));
   gap: 14px;
   margin-bottom: 18px;
 }

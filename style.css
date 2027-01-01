@@ -149,6 +149,23 @@ input {
   white-space: nowrap;
 }
 
+.app-navigation {
+  display: flex;
+  gap: 8px;
+  margin: -4px 0 18px;
+}
+
+.app-navigation .active {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--white);
+}
+
+.app-navigation .active:hover {
+  border-color: var(--green-dark);
+  background: var(--green-dark);
+}
+
 .local-migration-panel {
   display: flex;
   flex-wrap: wrap;
@@ -378,6 +395,164 @@ h1 {
   margin-bottom: 20px;
 }
 
+.report-panel {
+  margin-bottom: 20px;
+}
+
+.report-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.report-tabs [role="tab"] {
+  min-width: 105px;
+}
+
+.report-tabs .active {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--white);
+}
+
+.report-tabs .active:hover {
+  border-color: var(--green-dark);
+  background: var(--green-dark);
+}
+
+.report-summary-panel,
+.mini-pdb-panel {
+  margin-bottom: 20px;
+}
+
+.report-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.report-total {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fcfdfb;
+}
+
+.report-total span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.report-total strong {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font-family: "Manrope", "Segoe UI", sans-serif;
+  font-size: 16px;
+}
+
+.report-balance {
+  border-color: #d7e8dd;
+  background: var(--green-pale);
+}
+
+.report-balance strong {
+  color: var(--green-dark);
+}
+
+.mini-pdb-panel h4 {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.mini-pdb-panel h4:not(:first-of-type) {
+  margin-top: 21px;
+}
+
+.mini-pdb-list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mini-pdb-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+
+.mini-pdb-list li span {
+  color: var(--muted);
+}
+
+.mini-pdb-list li strong {
+  color: var(--ink);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.mini-pdb-list .mini-pdb-total {
+  padding-top: 12px;
+  border-bottom: 0;
+}
+
+.mini-pdb-list .mini-pdb-total span,
+.mini-pdb-list .mini-pdb-total strong {
+  color: var(--green-dark);
+  font-weight: 800;
+}
+
+.mini-pdb-separated {
+  margin: 12px 0 20px;
+  padding-top: 5px;
+  border-top: 1px dashed #dfe8df;
+}
+
+.mini-pdb-savings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+  padding: 20px 24px;
+  border: 1px solid #d7e8dd;
+  border-radius: 16px;
+  background: var(--green-pale);
+}
+
+.mini-pdb-savings .eyebrow {
+  margin-bottom: 5px;
+}
+
+.mini-pdb-savings h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.mini-pdb-savings > strong {
+  color: var(--green-dark);
+  font-family: "Manrope", "Segoe UI", sans-serif;
+  font-size: 20px;
+}
+
+.mini-pdb-note {
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 .category-heading {
   align-items: flex-end;
 }
@@ -512,6 +687,10 @@ h1 {
   margin-bottom: 18px;
 }
 
+.income-form-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .field {
   display: flex;
   min-width: 0;
@@ -636,6 +815,12 @@ h1 {
   margin-bottom: 15px;
 }
 
+.income-list-tools {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+}
+
 .count-badge {
   padding: 7px 10px;
   border-radius: 20px;
@@ -725,6 +910,10 @@ h1 {
   background: #f1f5ef;
   color: var(--green);
   font-size: 17px;
+}
+
+.income-icon {
+  background: #e7f1e9;
 }
 
 .expense-details {
@@ -860,11 +1049,24 @@ footer {
     gap: 13px 11px;
   }
 
+  .income-form-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .field:first-child {
     grid-column: 1 / -1;
   }
 
+  .income-list-tools {
+    align-items: flex-end;
+    gap: 8px;
+  }
+
   .category-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .report-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 

@@ -288,10 +288,15 @@ function resetExpenseForm() {
   cancelEditButton.hidden = true;
 }
 
+function getSelectedMonth() {
+  return summaryMonthInput.value || getToday().slice(0, 7);
+}
+
 function renderExpenses() {
   expenseList.replaceChildren();
   renderCategoryTotals();
-  const sortedExpenses = [...expenses].sort((a, b) => {
+  const visibleExpenses = expenses.filter((expense) => expense.date.slice(0, 7) === getSelectedMonth());
+  const sortedExpenses = [...visibleExpenses].sort((a, b) => {
     const dateOrder = b.date.localeCompare(a.date);
     return dateOrder || b.id.localeCompare(a.id);
   });
@@ -349,13 +354,13 @@ function renderExpenses() {
 
   const total = expenses.reduce((sum, expense) => sum + expense.amount, 0);
   totalElement.textContent = rupiahFormatter.format(total);
-  countElement.textContent = `${expenses.length} catatan`;
-  emptyState.hidden = expenses.length > 0;
-  expenseList.hidden = expenses.length === 0;
+  countElement.textContent = `${visibleExpenses.length} catatan`;
+  emptyState.hidden = visibleExpenses.length > 0;
+  expenseList.hidden = visibleExpenses.length === 0;
 }
 
 function renderCategoryTotals() {
-  const selectedMonth = summaryMonthInput.value || getToday().slice(0, 7);
+  const selectedMonth = getSelectedMonth();
   const monthlyExpenses = expenses.filter((expense) => expense.date.slice(0, 7) === selectedMonth);
   const totals = new Map(categories.map((category) => [category, 0]));
   const typeTotals = new Map(expenseTypes.map((jenis) => [jenis, 0]));
@@ -589,7 +594,7 @@ summaryMonthInput.addEventListener("change", () => {
   if (!summaryMonthInput.value) {
     summaryMonthInput.value = getToday().slice(0, 7);
   }
-  renderCategoryTotals();
+  renderExpenses();
 });
 
 authModeButton.addEventListener("click", () => setAuthMode(!isSignUpMode));

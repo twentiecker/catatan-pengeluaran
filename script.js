@@ -6,7 +6,39 @@ const nameInput = document.querySelector("#name");
 const amountInput = document.querySelector("#amount");
 const dateInput = document.querySelector("#date");
 const categoryInput = document.querySelector("#category");
+const subcategoryInput = document.querySelector("#subcategory");
 const jenisInput = document.querySelector("#jenis");
+const incomeForm = document.querySelector("#income-form");
+const incomeNameInput = document.querySelector("#income-name");
+const incomeAmountInput = document.querySelector("#income-amount");
+const incomeAmountLabel = document.querySelector("#income-amount-label");
+const incomeDeductionInput = document.querySelector("#income-deduction");
+const incomeDeductionField = document.querySelector("#income-deduction-field");
+const incomeDateInput = document.querySelector("#income-date");
+const incomeCategoryInput = document.querySelector("#income-category");
+const incomeSubcategoryInput = document.querySelector("#income-subcategory");
+const submitIncomeButton = document.querySelector("#submit-income-button");
+const submitIncomeIcon = document.querySelector("#submit-income-icon");
+const submitIncomeLabel = document.querySelector("#submit-income-label");
+const cancelIncomeEditButton = document.querySelector("#cancel-income-edit-button");
+const incomeList = document.querySelector("#income-list");
+const incomeCountElement = document.querySelector("#income-count");
+const incomeEmptyState = document.querySelector("#income-empty-state");
+const incomeNotice = document.querySelector("#income-notice");
+const incomeSummaryMonthInput = document.querySelector("#income-summary-month");
+const expenseSummaryMonthInput = document.querySelector("#expense-summary-month");
+const reportNotice = document.querySelector("#report-notice");
+const expensesView = document.querySelector("#expenses-view");
+const incomesView = document.querySelector("#incomes-view");
+const reportsView = document.querySelector("#reports-view");
+const expensesMenuButton = document.querySelector("#expenses-menu-button");
+const incomesMenuButton = document.querySelector("#incomes-menu-button");
+const reportsMenuButton = document.querySelector("#reports-menu-button");
+const standardReportTab = document.querySelector("#standard-report-tab");
+const miniPdbTab = document.querySelector("#mini-pdb-tab");
+const standardReportContent = document.querySelector("#standard-report-content");
+const miniPdbContent = document.querySelector("#mini-pdb-content");
+const summaryCard = document.querySelector(".summary-card");
 const submitExpenseButton = document.querySelector("#submit-expense-button");
 const submitExpenseIcon = document.querySelector("#submit-expense-icon");
 const submitExpenseLabel = document.querySelector("#submit-expense-label");
@@ -22,6 +54,16 @@ const routineTotalElement = document.querySelector("#routine-total");
 const nonRoutineTotalElement = document.querySelector("#non-routine-total");
 const monthEmptyNotice = document.querySelector("#month-empty-notice");
 const categoryTotals = document.querySelector("#category-totals");
+const reportIncomeTotal = document.querySelector("#report-income-total");
+const reportDeductionTotal = document.querySelector("#report-deduction-total");
+const reportExpenseTotal = document.querySelector("#report-expense-total");
+const reportBalanceTotal = document.querySelector("#report-balance-total");
+const miniPdbPkrtList = document.querySelector("#mini-pdb-pkrt-list");
+const miniPdbOtherExpenses = document.querySelector("#mini-pdb-other-expenses");
+const miniPdbUnmapped = document.querySelector("#mini-pdb-unmapped");
+const miniPdbNonconsumption = document.querySelector("#mini-pdb-nonconsumption");
+const miniPdbCompensation = document.querySelector("#mini-pdb-compensation");
+const miniPdbSavings = document.querySelector("#mini-pdb-savings");
 const exportButton = document.querySelector("#export-button");
 const importButton = document.querySelector("#import-button");
 const importFileInput = document.querySelector("#import-file");
@@ -58,6 +100,8 @@ const categories = [
   "Lainnya",
 ];
 const expenseTypes = ["Rutin", "Tidak rutin"];
+const incomeCategories = ["Gaji", "Pemberian", "Lainnya"];
+const pdbGroups = window.CATATAN_PENGELUARAN_MAPPING.pdbGroups;
 const DEFAULT_EXPENSE_TYPE = "Tidak rutin";
 const EXPORT_FORMAT = "catatan-pengeluaran";
 const EXPORT_VERSION = 1;
@@ -72,10 +116,17 @@ const dateFormatter = new Intl.DateTimeFormat("id-ID", {
   year: "numeric",
 });
 
+function formatRupiah(amount) {
+  return amount === 0 || amount === 0n ? "Rp0" : rupiahFormatter.format(amount);
+}
+
 let supabaseClient = null;
 let currentUser = null;
 let expenses = [];
+let incomes = [];
 let editingExpenseId = null;
+let editingIncomeId = null;
+let activeView = "expenses";
 let isSignUpMode = false;
 let isLoadingUserExpenses = false;
 let isAppReady = false;
@@ -105,12 +156,156 @@ function isExpense(value) {
     && !Number.isNaN(parsedDate.getTime())
     && parsedDate.toISOString().slice(0, 10) === value.date
     && (value.category === undefined || categories.includes(value.category))
-    && (value.jenis === undefined || expenseTypes.includes(value.jenis));
+    && (value.jenis === undefined || expenseTypes.includes(value.jenis))
+    && (value.subcategory === undefined || value.subcategory === null
+      || typeof value.subcategory === "string");
+}
+
+function isIncome(value) {
+  const parsedDate = typeof value?.date === "string"
+    ? new Date(`${value.date}T00:00:00.000Z`)
+    : null;
+  const deduction = value?.deduction ?? 0;
+  return value !== null
+    && typeof value === "object"
+    && typeof value.id === "string"
+    && value.id.length > 0
+    && typeof value.name === "string"
+    && value.name.trim().length > 0
+    && Number.isSafeInteger(value.amount)
+    && value.amount > 0
+    && Number.isSafeInteger(deduction)
+    && deduction >= 0
+    && deduction <= value.amount
+    && (value.category === "Gaji" || deduction === 0)
+    && typeof value.date === "string"
+    && /^\d{4}-\d{2}-\d{2}$/.test(value.date)
+    && parsedDate instanceof Date
+    && !Number.isNaN(parsedDate.getTime())
+    && parsedDate.toISOString().slice(0, 10) === value.date
+    && incomeCategories.includes(value.category)
+    && typeof value.subcategory === "string"
+    && window.CATATAN_PENGELUARAN_MAPPING.incomeSubcategories[value.category]
+      .includes(value.subcategory);
+}
+
+function getLegacySubcategory(category) {
+  return window.CATATAN_PENGELUARAN_MAPPING.legacySubcategories[category]
+    || "Belum dipetakan";
+}
+
+function withResolvedSubcategory(expense) {
+  return {
+    ...expense,
+    subcategory: typeof expense.subcategory === "string" && expense.subcategory.trim()
+      ? expense.subcategory
+      : getLegacySubcategory(expense.category || "Lainnya"),
+  };
+}
+
+function updateSubcategoryOptions(category, selectedSubcategory = "") {
+  const subcategories = window.CATATAN_PENGELUARAN_MAPPING.categorySubcategories[category] || {};
+  const options = Object.keys(subcategories);
+  subcategoryInput.replaceChildren();
+
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.disabled = true;
+  placeholder.textContent = "Pilih subkategori";
+  subcategoryInput.append(placeholder);
+
+  for (const subcategory of options) {
+    const option = document.createElement("option");
+    option.value = subcategory;
+    option.textContent = subcategory;
+    subcategoryInput.append(option);
+  }
+
+  if (selectedSubcategory && !options.includes(selectedSubcategory)) {
+    const legacyOption = document.createElement("option");
+    legacyOption.value = selectedSubcategory;
+    legacyOption.textContent = selectedSubcategory;
+    subcategoryInput.append(legacyOption);
+  }
+
+  subcategoryInput.disabled = options.length === 0;
+  subcategoryInput.value = selectedSubcategory;
+}
+
+function updateIncomeSubcategoryOptions(category, selectedSubcategory = "") {
+  const options = window.CATATAN_PENGELUARAN_MAPPING.incomeSubcategories[category] || [];
+  incomeSubcategoryInput.replaceChildren();
+
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.disabled = true;
+  placeholder.textContent = "Pilih subkategori";
+  incomeSubcategoryInput.append(placeholder);
+
+  for (const subcategory of options) {
+    const option = document.createElement("option");
+    option.value = subcategory;
+    option.textContent = subcategory;
+    incomeSubcategoryInput.append(option);
+  }
+
+  incomeSubcategoryInput.disabled = options.length === 0;
+  incomeSubcategoryInput.value = selectedSubcategory;
+}
+
+function mapDatabaseIncome(row) {
+  const income = {
+    id: row.local_id,
+    databaseId: row.id,
+    name: row.name,
+    amount: Number(row.amount),
+    deduction: Number(row.deduction),
+    date: row.date,
+    category: row.category,
+    subcategory: row.subcategory,
+  };
+  if (!income.databaseId || !isIncome(income)) {
+    throw new Error("Supabase mengembalikan pemasukan dengan format yang tidak sesuai.");
+  }
+  return income;
+}
+
+function toDatabaseIncome(income, userId) {
+  return {
+    user_id: userId,
+    local_id: income.id,
+    name: income.name.trim(),
+    amount: income.amount,
+    deduction: income.deduction ?? 0,
+    date: income.date,
+    category: income.category,
+    subcategory: income.subcategory,
+  };
+}
+
+function toBackupIncome(income) {
+  return {
+    id: income.id,
+    name: income.name,
+    amount: income.amount,
+    deduction: income.deduction ?? 0,
+    date: income.date,
+    category: income.category,
+    subcategory: income.subcategory,
+  };
 }
 
 function showNotice(message, isError) {
-  notice.textContent = message;
-  notice.classList.toggle("notice-success", !isError);
+  const target = activeView === "incomes"
+    ? incomeNotice
+    : activeView === "reports" ? reportNotice : notice;
+  target.textContent = message;
+  target.classList.toggle("notice-success", !isError);
+}
+
+function showIncomeNotice(message, isError) {
+  incomeNotice.textContent = message;
+  incomeNotice.classList.toggle("notice-success", !isError);
 }
 
 function showAuthNotice(message, isError) {
@@ -169,11 +364,13 @@ function mapDatabaseExpense(row) {
     date: row.date,
     category: row.category || "Lainnya",
     jenis: row.jenis ?? DEFAULT_EXPENSE_TYPE,
+    subcategory: row.subcategory,
   };
-  if (!expense.databaseId || !isExpense(expense)) {
+  const resolvedExpense = withResolvedSubcategory(expense);
+  if (!expense.databaseId || !isExpense(resolvedExpense)) {
     throw new Error("Supabase mengembalikan catatan dengan format yang tidak sesuai.");
   }
-  return expense;
+  return resolvedExpense;
 }
 
 function toDatabaseExpense(expense, userId) {
@@ -185,6 +382,7 @@ function toDatabaseExpense(expense, userId) {
     date: expense.date,
     category: expense.category || "Lainnya",
     jenis: expense.jenis || DEFAULT_EXPENSE_TYPE,
+    subcategory: expense.subcategory,
   };
 }
 
@@ -196,6 +394,7 @@ function toBackupExpense(expense) {
     date: expense.date,
     category: expense.category || "Lainnya",
     jenis: expense.jenis || DEFAULT_EXPENSE_TYPE,
+    subcategory: withResolvedSubcategory(expense).subcategory,
   };
 }
 
@@ -204,14 +403,18 @@ function isImportDocument(value) {
     return false;
   }
 
-  const allowedDocumentKeys = ["format", "version", "expenses"];
-  const allowedExpenseKeys = ["id", "name", "amount", "date", "category", "jenis"];
+  const allowedDocumentKeys = ["format", "version", "expenses", "incomes"];
+  const allowedExpenseKeys = ["id", "name", "amount", "date", "category", "jenis", "subcategory"];
+  const allowedIncomeKeys = ["id", "name", "amount", "deduction", "date", "category", "subcategory"];
   return value.format === EXPORT_FORMAT
     && value.version === EXPORT_VERSION
     && Array.isArray(value.expenses)
     && Object.keys(value).every((key) => allowedDocumentKeys.includes(key))
     && value.expenses.every((expense) => isExpense(expense)
-      && Object.keys(expense).every((key) => allowedExpenseKeys.includes(key)));
+      && Object.keys(expense).every((key) => allowedExpenseKeys.includes(key)))
+    && (value.incomes === undefined || (Array.isArray(value.incomes)
+      && value.incomes.every((income) => isIncome(income)
+        && Object.keys(income).every((key) => allowedIncomeKeys.includes(key)))));
 }
 
 function readLegacyExpenses() {
@@ -228,7 +431,7 @@ function readLegacyExpenses() {
     if (!Array.isArray(parsed) || !parsed.every(isExpense) || !Number.isSafeInteger(total)) {
       return { expenses: [], error: new Error("Format data lama tidak sesuai.") };
     }
-    return { expenses: parsed, error: null };
+    return { expenses: parsed.map(withResolvedSubcategory), error: null };
   } catch (error) {
     return { expenses: [], error };
   }
@@ -262,7 +465,7 @@ function renderLocalMigrationPanel() {
 async function fetchExpenses(userId) {
   const { data, error } = await supabaseClient
     .from("expenses")
-    .select("id,user_id,local_id,name,amount,date,category,jenis")
+    .select("id,user_id,local_id,name,amount,date,category,jenis,subcategory")
     .eq("user_id", userId)
     .order("date", { ascending: false });
 
@@ -278,18 +481,67 @@ async function fetchExpenses(userId) {
   return loadedExpenses;
 }
 
+async function fetchIncomes(userId) {
+  const { data, error } = await supabaseClient
+    .from("incomes")
+    .select("id,user_id,local_id,name,amount,deduction,date,category,subcategory")
+    .eq("user_id", userId)
+    .order("date", { ascending: false });
+
+  if (error) {
+    throw error;
+  }
+
+  return (data || []).map(mapDatabaseIncome);
+}
+
 function resetExpenseForm() {
   editingExpenseId = null;
   expenseForm.reset();
   dateInput.value = getToday();
+  updateSubcategoryOptions(categoryInput.value);
   jenisInput.value = DEFAULT_EXPENSE_TYPE;
   submitExpenseIcon.textContent = "＋";
   submitExpenseLabel.textContent = "Simpan catatan";
   cancelEditButton.hidden = true;
 }
 
+function resetIncomeForm() {
+  editingIncomeId = null;
+  incomeForm.reset();
+  incomeDateInput.value = getToday();
+  incomeDeductionField.hidden = true;
+  incomeAmountLabel.textContent = "Jumlah (Rupiah)";
+  updateIncomeSubcategoryOptions(incomeCategoryInput.value);
+  submitIncomeIcon.textContent = "＋";
+  submitIncomeLabel.textContent = "Simpan pemasukan";
+  cancelIncomeEditButton.hidden = true;
+}
+
 function getSelectedMonth() {
   return summaryMonthInput.value || getToday().slice(0, 7);
+}
+
+function setSelectedMonth(month) {
+  summaryMonthInput.value = month;
+  expenseSummaryMonthInput.value = month;
+  incomeSummaryMonthInput.value = month;
+  renderExpenses();
+  renderIncomes();
+}
+
+function setActiveView(view) {
+  activeView = view;
+  expensesView.hidden = view !== "expenses";
+  incomesView.hidden = view !== "incomes";
+  reportsView.hidden = view !== "reports";
+  summaryCard.hidden = view !== "expenses";
+  expensesMenuButton.classList.toggle("active", view === "expenses");
+  incomesMenuButton.classList.toggle("active", view === "incomes");
+  reportsMenuButton.classList.toggle("active", view === "reports");
+  expensesMenuButton.setAttribute("aria-pressed", String(view === "expenses"));
+  incomesMenuButton.setAttribute("aria-pressed", String(view === "incomes"));
+  reportsMenuButton.setAttribute("aria-pressed", String(view === "reports"));
 }
 
 function renderExpenses() {
@@ -323,7 +575,7 @@ function renderExpenses() {
 
     const amount = document.createElement("p");
     amount.className = "expense-amount";
-    amount.textContent = rupiahFormatter.format(expense.amount);
+    amount.textContent = formatRupiah(expense.amount);
 
     const actions = document.createElement("div");
     actions.className = "expense-actions";
@@ -353,10 +605,175 @@ function renderExpenses() {
   }
 
   const total = expenses.reduce((sum, expense) => sum + expense.amount, 0);
-  totalElement.textContent = rupiahFormatter.format(total);
+  totalElement.textContent = formatRupiah(total);
   countElement.textContent = `${visibleExpenses.length} catatan`;
   emptyState.hidden = visibleExpenses.length > 0;
   expenseList.hidden = visibleExpenses.length === 0;
+  renderReportSummary();
+}
+
+function renderIncomes() {
+  incomeList.replaceChildren();
+  const selectedMonth = getSelectedMonth();
+  const visibleIncomes = incomes
+    .filter((income) => income.date.slice(0, 7) === selectedMonth)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+  for (const income of visibleIncomes) {
+    const item = document.createElement("li");
+    item.className = "expense-item";
+
+    const icon = document.createElement("span");
+    icon.className = "expense-icon income-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.textContent = "↙";
+
+    const details = document.createElement("div");
+    details.className = "expense-details";
+
+    const name = document.createElement("p");
+    name.className = "expense-name";
+    name.textContent = income.name;
+
+    const date = document.createElement("p");
+    date.className = "expense-date";
+    const dateAndCategory = `${dateFormatter.format(new Date(`${income.date}T00:00:00`))} · ${income.category} · ${income.subcategory}`;
+    const deduction = income.category === "Gaji" && income.deduction > 0
+      ? ` · Potongan ${formatRupiah(income.deduction)}`
+      : "";
+    date.textContent = `${dateAndCategory}${deduction}`;
+
+    const amount = document.createElement("p");
+    amount.className = "expense-amount";
+    amount.textContent = income.category === "Gaji"
+      ? `Bruto ${formatRupiah(income.amount)}`
+      : formatRupiah(income.amount);
+    amount.title = "Jumlah bruto";
+
+    const actions = document.createElement("div");
+    actions.className = "expense-actions";
+
+    const editButton = document.createElement("button");
+    editButton.className = "edit-button";
+    editButton.type = "button";
+    editButton.dataset.id = income.id;
+    editButton.dataset.action = "edit";
+    editButton.setAttribute("aria-label", `Edit ${income.name}`);
+    editButton.title = `Edit ${income.name}`;
+    editButton.textContent = "✎";
+
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "delete-button";
+    deleteButton.type = "button";
+    deleteButton.dataset.id = income.id;
+    deleteButton.dataset.action = "delete";
+    deleteButton.setAttribute("aria-label", `Hapus ${income.name}`);
+    deleteButton.title = `Hapus ${income.name}`;
+    deleteButton.textContent = "×";
+
+    details.append(name, date);
+    actions.append(editButton, deleteButton);
+    item.append(icon, details, amount, actions);
+    incomeList.append(item);
+  }
+
+  incomeCountElement.textContent = `${visibleIncomes.length} catatan`;
+  incomeEmptyState.hidden = visibleIncomes.length > 0;
+  incomeList.hidden = visibleIncomes.length === 0;
+  renderReportSummary();
+}
+
+function renderReportSummary() {
+  const month = getSelectedMonth();
+  const monthlyIncomes = incomes.filter((income) => income.date.slice(0, 7) === month);
+  const monthlyExpenses = expenses.filter((expense) => expense.date.slice(0, 7) === month);
+  const grossIncome = monthlyIncomes.reduce((total, income) => total + BigInt(income.amount), 0n);
+  const totalDeductions = monthlyIncomes.reduce((total, income) => total + BigInt(income.deduction), 0n);
+  const totalExpenses = monthlyExpenses.reduce((total, expense) => total + BigInt(expense.amount), 0n);
+
+  reportIncomeTotal.textContent = formatRupiah(grossIncome);
+  reportDeductionTotal.textContent = formatRupiah(totalDeductions);
+  reportExpenseTotal.textContent = formatRupiah(totalExpenses);
+  reportBalanceTotal.textContent = formatRupiah(grossIncome - totalDeductions - totalExpenses);
+  renderMiniPdbSummary(monthlyIncomes, monthlyExpenses);
+}
+
+function appendMiniPdbRow(list, label, amount, className = "") {
+  const item = document.createElement("li");
+  if (className) {
+    item.className = className;
+  }
+  const name = document.createElement("span");
+  name.textContent = label;
+  const value = document.createElement("strong");
+  value.textContent = formatRupiah(amount);
+  item.append(name, value);
+  list.append(item);
+}
+
+function renderMiniPdbSummary(monthlyIncomes, monthlyExpenses) {
+  const groupTotals = new Map(pdbGroups.map((group) => [group, 0n]));
+  let unmappedTotal = 0n;
+  let nonconsumptionTotal = 0n;
+
+  for (const expense of monthlyExpenses) {
+    const subcategory = expense.subcategory || "";
+    const mappedGroup = window.CATATAN_PENGELUARAN_MAPPING
+      .categorySubcategories[expense.category]?.[subcategory];
+    const group = pdbGroups.includes(subcategory) ? subcategory : mappedGroup;
+    const amount = BigInt(expense.amount);
+
+    if (pdbGroups.includes(group)) {
+      groupTotals.set(group, groupTotals.get(group) + amount);
+    } else if (group === "Bukan konsumsi" || subcategory === "Bukan konsumsi") {
+      nonconsumptionTotal += amount;
+    } else {
+      unmappedTotal += amount;
+    }
+  }
+
+  const pkrtTotal = [...groupTotals.values()].reduce((total, amount) => total + amount, 0n);
+  miniPdbPkrtList.replaceChildren();
+  for (const group of pdbGroups) {
+    appendMiniPdbRow(miniPdbPkrtList, group, groupTotals.get(group));
+  }
+  appendMiniPdbRow(miniPdbPkrtList, "Total PKRT", pkrtTotal, "mini-pdb-total");
+  miniPdbUnmapped.textContent = formatRupiah(unmappedTotal);
+  miniPdbNonconsumption.textContent = formatRupiah(nonconsumptionTotal);
+
+  miniPdbOtherExpenses.replaceChildren();
+  for (const component of ["PKLNPRT", "PKP", "PMTB", "Perubahan inventori", "Ekspor", "Impor"]) {
+    appendMiniPdbRow(miniPdbOtherExpenses, component, 0n);
+  }
+
+  const salaryIncome = monthlyIncomes
+    .filter((income) => income.category === "Gaji");
+  const grossSalary = salaryIncome.reduce((total, income) => total + BigInt(income.amount), 0n);
+  const salaryDeductions = salaryIncome.reduce((total, income) => total + BigInt(income.deduction), 0n);
+  const gifts = monthlyIncomes
+    .filter((income) => income.category === "Pemberian")
+    .reduce((total, income) => total + BigInt(income.amount), 0n);
+  const dividends = monthlyIncomes
+    .filter((income) => income.category === "Lainnya" && income.subcategory === "Bunga/dividen")
+    .reduce((total, income) => total + BigInt(income.amount), 0n);
+  const familyTransfers = monthlyExpenses
+    .filter((expense) => expense.subcategory === "Kiriman ke keluarga")
+    .reduce((total, expense) => total + BigInt(expense.amount), 0n);
+
+  miniPdbCompensation.textContent = formatRupiah(grossSalary);
+  miniPdbSavings.textContent = formatRupiah(
+    grossSalary - salaryDeductions + gifts + dividends - familyTransfers - pkrtTotal,
+  );
+}
+
+function setReportTab(tab) {
+  const isMiniPdb = tab === "mini-pdb";
+  standardReportContent.hidden = isMiniPdb;
+  miniPdbContent.hidden = !isMiniPdb;
+  standardReportTab.classList.toggle("active", !isMiniPdb);
+  miniPdbTab.classList.toggle("active", isMiniPdb);
+  standardReportTab.setAttribute("aria-selected", String(!isMiniPdb));
+  miniPdbTab.setAttribute("aria-selected", String(isMiniPdb));
 }
 
 function renderCategoryTotals() {
@@ -373,9 +790,9 @@ function renderCategoryTotals() {
   }
 
   const monthTotal = monthlyExpenses.reduce((sum, expense) => sum + expense.amount, 0);
-  monthTotalElement.textContent = rupiahFormatter.format(monthTotal);
-  routineTotalElement.textContent = rupiahFormatter.format(typeTotals.get("Rutin"));
-  nonRoutineTotalElement.textContent = rupiahFormatter.format(typeTotals.get(DEFAULT_EXPENSE_TYPE));
+  monthTotalElement.textContent = formatRupiah(monthTotal);
+  routineTotalElement.textContent = formatRupiah(typeTotals.get("Rutin"));
+  nonRoutineTotalElement.textContent = formatRupiah(typeTotals.get(DEFAULT_EXPENSE_TYPE));
   monthEmptyNotice.hidden = monthlyExpenses.length > 0;
   categoryTotals.replaceChildren();
 
@@ -389,7 +806,7 @@ function renderCategoryTotals() {
 
     const amount = document.createElement("strong");
     amount.className = "category-total-amount";
-    amount.textContent = rupiahFormatter.format(totals.get(category));
+    amount.textContent = formatRupiah(totals.get(category));
 
     item.append(name, amount);
     categoryTotals.append(item);
@@ -402,19 +819,26 @@ async function loadCurrentUserExpenses(user) {
   isLoadingUserExpenses = true;
   isAppReady = false;
   expenses = [];
+  incomes = [];
   resetExpenseForm();
+  resetIncomeForm();
   showLoading("Memuat catatan dari akun...");
 
   try {
-    const loadedExpenses = await fetchExpenses(user.id);
+    const [loadedExpenses, loadedIncomes] = await Promise.all([
+      fetchExpenses(user.id),
+      fetchIncomes(user.id),
+    ]);
     if (requestId !== sessionLoadSequence || currentUser?.id !== user.id) {
       return;
     }
 
     expenses = loadedExpenses;
+    incomes = loadedIncomes;
     isLoadingUserExpenses = false;
     isAppReady = true;
     renderExpenses();
+    renderIncomes();
     renderLocalMigrationPanel();
     showNotice("", false);
     showAppView();
@@ -433,10 +857,12 @@ async function applyAuthSession(session) {
     sessionLoadSequence += 1;
     currentUser = null;
     expenses = [];
+    incomes = [];
     isLoadingUserExpenses = false;
     isAppReady = false;
     editingExpenseId = null;
     resetExpenseForm();
+    resetIncomeForm();
     localMigrationPanel.hidden = true;
     showAuthView();
     return;
@@ -528,6 +954,7 @@ async function saveExpenseToDatabase(expense, existingExpense) {
     date: expense.date,
     category: expense.category,
     jenis: expense.jenis,
+    subcategory: expense.subcategory,
   };
   const query = existingExpense
     ? supabaseClient
@@ -539,7 +966,7 @@ async function saveExpenseToDatabase(expense, existingExpense) {
       .from("expenses")
       .insert(toDatabaseExpense(expense, currentUser.id));
   const { data, error } = await query
-    .select("id,local_id,name,amount,date,category,jenis")
+    .select("id,local_id,name,amount,date,category,jenis,subcategory")
     .single();
 
   if (error) {
@@ -548,14 +975,43 @@ async function saveExpenseToDatabase(expense, existingExpense) {
   return mapDatabaseExpense(data);
 }
 
+async function saveIncomeToDatabase(income, existingIncome) {
+  const fields = {
+    name: income.name,
+    amount: income.amount,
+    deduction: income.deduction,
+    date: income.date,
+    category: income.category,
+    subcategory: income.subcategory,
+  };
+  const query = existingIncome
+    ? supabaseClient
+      .from("incomes")
+      .update(fields)
+      .eq("id", existingIncome.databaseId)
+      .eq("user_id", currentUser.id)
+    : supabaseClient
+      .from("incomes")
+      .insert(toDatabaseIncome(income, currentUser.id));
+  const { data, error } = await query
+    .select("id,local_id,name,amount,deduction,date,category,subcategory")
+    .single();
+
+  if (error) {
+    throw error;
+  }
+  return mapDatabaseIncome(data);
+}
+
 async function addMissingExpensesToDatabase(records) {
   if (!currentUser) {
     throw new Error("Masuk sebelum mengimpor catatan.");
   }
 
+  const resolvedRecords = records.map(withResolvedSubcategory);
   const knownIds = new Set(expenses.map((expense) => expense.id));
   const newRecords = [];
-  for (const record of records) {
+  for (const record of resolvedRecords) {
     if (knownIds.has(record.id)) {
       continue;
     }
@@ -588,14 +1044,76 @@ async function addMissingExpensesToDatabase(records) {
   return { addedCount, skippedCount: records.length - addedCount };
 }
 
-summaryMonthInput.value = getToday().slice(0, 7);
-dateInput.value = getToday();
-summaryMonthInput.addEventListener("change", () => {
-  if (!summaryMonthInput.value) {
-    summaryMonthInput.value = getToday().slice(0, 7);
+async function addMissingIncomesToDatabase(records) {
+  if (!currentUser) {
+    throw new Error("Masuk sebelum mengimpor pemasukan.");
   }
-  renderExpenses();
+
+  const normalizedRecords = records.map((record) => ({
+    ...record,
+    deduction: record.deduction ?? 0,
+  }));
+  const knownIds = new Set(incomes.map((income) => income.id));
+  const newRecords = [];
+  for (const record of normalizedRecords) {
+    if (knownIds.has(record.id)) {
+      continue;
+    }
+    knownIds.add(record.id);
+    newRecords.push(record);
+  }
+  if (newRecords.length === 0) {
+    return { addedCount: 0, skippedCount: records.length };
+  }
+
+  const { error } = await supabaseClient
+    .from("incomes")
+    .upsert(newRecords.map((record) => toDatabaseIncome(record, currentUser.id)), {
+      onConflict: "user_id,local_id",
+      ignoreDuplicates: true,
+    });
+  if (error) {
+    throw error;
+  }
+
+  const uploadedIds = new Set(newRecords.map((income) => income.id));
+  incomes = await fetchIncomes(currentUser.id);
+  renderIncomes();
+  const addedCount = incomes.filter((income) => uploadedIds.has(income.id)).length;
+  return { addedCount, skippedCount: records.length - addedCount };
+}
+
+summaryMonthInput.value = getToday().slice(0, 7);
+expenseSummaryMonthInput.value = summaryMonthInput.value;
+incomeSummaryMonthInput.value = summaryMonthInput.value;
+dateInput.value = getToday();
+incomeDateInput.value = getToday();
+updateSubcategoryOptions(categoryInput.value);
+updateIncomeSubcategoryOptions(incomeCategoryInput.value);
+categoryInput.addEventListener("change", () => updateSubcategoryOptions(categoryInput.value));
+incomeCategoryInput.addEventListener("change", () => {
+  updateIncomeSubcategoryOptions(incomeCategoryInput.value);
+  const isSalary = incomeCategoryInput.value === "Gaji";
+  incomeDeductionField.hidden = !isSalary;
+  incomeAmountLabel.textContent = isSalary ? "Jumlah bruto (Rupiah)" : "Jumlah (Rupiah)";
+  if (!isSalary) {
+    incomeDeductionInput.value = "";
+  }
 });
+summaryMonthInput.addEventListener("change", () => {
+  setSelectedMonth(summaryMonthInput.value || getToday().slice(0, 7));
+});
+expenseSummaryMonthInput.addEventListener("change", () => {
+  setSelectedMonth(expenseSummaryMonthInput.value || getToday().slice(0, 7));
+});
+incomeSummaryMonthInput.addEventListener("change", () => {
+  setSelectedMonth(incomeSummaryMonthInput.value || getToday().slice(0, 7));
+});
+expensesMenuButton.addEventListener("click", () => setActiveView("expenses"));
+incomesMenuButton.addEventListener("click", () => setActiveView("incomes"));
+reportsMenuButton.addEventListener("click", () => setActiveView("reports"));
+standardReportTab.addEventListener("click", () => setReportTab("standard"));
+miniPdbTab.addEventListener("click", () => setReportTab("mini-pdb"));
 
 authModeButton.addEventListener("click", () => setAuthMode(!isSignUpMode));
 
@@ -705,6 +1223,7 @@ expenseForm.addEventListener("submit", async (event) => {
   const amount = Number(amountInput.value);
   const date = dateInput.value;
   const category = categoryInput.value;
+  const subcategory = subcategoryInput.value;
   const jenis = jenisInput.value;
   const existingExpense = editingExpenseId
     ? expenses.find((expense) => expense.id === editingExpenseId)
@@ -720,8 +1239,8 @@ expenseForm.addEventListener("submit", async (event) => {
   ), 0);
   if (!name || !Number.isSafeInteger(amount) || amount <= 0
     || !Number.isSafeInteger(currentTotal + amount) || !date || !categories.includes(category)
-    || !expenseTypes.includes(jenis)) {
-    showNotice("Isi nama, jumlah Rupiah berupa bilangan bulat positif, tanggal, dan kategori dengan benar.", true);
+    || !expenseTypes.includes(jenis) || !subcategory) {
+    showNotice("Isi nama, jumlah Rupiah berupa bilangan bulat positif, tanggal, kategori, dan subkategori dengan benar.", true);
     return;
   }
 
@@ -733,6 +1252,7 @@ expenseForm.addEventListener("submit", async (event) => {
       amount,
       date,
       category,
+      subcategory,
       jenis,
     };
     const savedExpense = await saveExpenseToDatabase(expense, existingExpense);
@@ -751,9 +1271,72 @@ expenseForm.addEventListener("submit", async (event) => {
   }
 });
 
+incomeForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!currentUser) {
+    showIncomeNotice("Masuk kembali sebelum menyimpan pemasukan.", true);
+    return;
+  }
+
+  const name = incomeNameInput.value.trim();
+  const amount = Number(incomeAmountInput.value);
+  const deduction = incomeCategoryInput.value === "Gaji" && incomeDeductionInput.value
+    ? Number(incomeDeductionInput.value)
+    : 0;
+  const date = incomeDateInput.value;
+  const category = incomeCategoryInput.value;
+  const subcategory = incomeSubcategoryInput.value;
+  const existingIncome = editingIncomeId
+    ? incomes.find((income) => income.id === editingIncomeId)
+    : null;
+  if (editingIncomeId && !existingIncome) {
+    resetIncomeForm();
+    showIncomeNotice("Pemasukan tidak ditemukan. Silakan pilih kembali.", true);
+    return;
+  }
+
+  const income = {
+    id: existingIncome ? existingIncome.id : createLocalId(),
+    name,
+    amount,
+    deduction,
+    date,
+    category,
+    subcategory,
+  };
+  if (!name || !Number.isSafeInteger(amount) || amount <= 0
+    || !Number.isSafeInteger(deduction) || deduction < 0 || deduction > amount
+    || !date || !isIncome(income)) {
+    showIncomeNotice("Isi keterangan, jumlah bruto, tanggal, kategori, dan subkategori dengan benar. Potongan tidak boleh melebihi jumlah bruto.", true);
+    return;
+  }
+
+  submitIncomeButton.disabled = true;
+  try {
+    const savedIncome = await saveIncomeToDatabase(income, existingIncome);
+    incomes = existingIncome
+      ? incomes.map((item) => item.id === existingIncome.id ? savedIncome : item)
+      : [...incomes, savedIncome];
+    resetIncomeForm();
+    renderIncomes();
+    showIncomeNotice(existingIncome ? "Perubahan pemasukan berhasil disimpan." : "Pemasukan berhasil disimpan.", false);
+    incomeNameInput.focus();
+  } catch (error) {
+    showIncomeNotice(`Gagal menyimpan pemasukan ke Supabase: ${errorMessage(error)}`, true);
+    console.error("Gagal menyimpan pemasukan Supabase:", error);
+  } finally {
+    submitIncomeButton.disabled = false;
+  }
+});
+
 cancelEditButton.addEventListener("click", () => {
   resetExpenseForm();
   showNotice("", false);
+});
+
+cancelIncomeEditButton.addEventListener("click", () => {
+  resetIncomeForm();
+  showIncomeNotice("", false);
 });
 
 exportButton.addEventListener("click", async () => {
@@ -763,13 +1346,20 @@ exportButton.addEventListener("click", async () => {
   }
   exportButton.disabled = true;
   try {
-    expenses = await fetchExpenses(currentUser.id);
+    const [loadedExpenses, loadedIncomes] = await Promise.all([
+      fetchExpenses(currentUser.id),
+      fetchIncomes(currentUser.id),
+    ]);
+    expenses = loadedExpenses;
+    incomes = loadedIncomes;
     renderExpenses();
+    renderIncomes();
     renderLocalMigrationPanel();
     const exportData = {
       format: EXPORT_FORMAT,
       version: EXPORT_VERSION,
       expenses: expenses.map(toBackupExpense),
+      incomes: incomes.map(toBackupIncome),
     };
     const blob = new Blob([JSON.stringify(exportData, null, 2)], {
       type: "application/json",
@@ -782,7 +1372,7 @@ exportButton.addEventListener("click", async () => {
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
-    showNotice("Data akun berhasil diekspor ke file JSON.", false);
+    showNotice("Data pengeluaran dan pemasukan berhasil diekspor ke file JSON.", false);
   } catch (error) {
     showNotice(`Gagal mengekspor data dari Supabase: ${errorMessage(error)}`, true);
     console.error("Gagal mengekspor data Supabase:", error);
@@ -810,13 +1400,14 @@ importFileInput.addEventListener("change", async () => {
       throw new Error("Format file tidak sesuai. Pilih file hasil Ekspor aplikasi.");
     }
 
-    const result = await addMissingExpensesToDatabase(importedData.expenses);
+    const expenseResult = await addMissingExpensesToDatabase(importedData.expenses);
+    const incomeResult = await addMissingIncomesToDatabase(importedData.incomes || []);
     showNotice(
-      `${result.addedCount} catatan diimpor ke akun; ${result.skippedCount} duplikat dilewati.`,
+      `${expenseResult.addedCount} pengeluaran dan ${incomeResult.addedCount} pemasukan diimpor; ${expenseResult.skippedCount + incomeResult.skippedCount} duplikat dilewati.`,
       false,
     );
   } catch (error) {
-    showNotice(`Gagal mengimpor data ke Supabase: ${errorMessage(error)}`, true);
+    showNotice(`Impor gagal: ${errorMessage(error)} Jika sebagian data sudah tersimpan, impor ulang file untuk melewati data yang sudah ada.`, true);
     console.error("Gagal mengimpor data Supabase:", error);
   } finally {
     importFileInput.value = "";
@@ -841,6 +1432,7 @@ expenseList.addEventListener("click", async (event) => {
     amountInput.value = String(expense.amount);
     dateInput.value = expense.date;
     categoryInput.value = expense.category || "Lainnya";
+    updateSubcategoryOptions(categoryInput.value, withResolvedSubcategory(expense).subcategory);
     jenisInput.value = expense.jenis || DEFAULT_EXPENSE_TYPE;
     submitExpenseIcon.textContent = "✓";
     submitExpenseLabel.textContent = "Simpan Perubahan";
@@ -879,6 +1471,71 @@ expenseList.addEventListener("click", async (event) => {
   } catch (error) {
     showNotice(`Gagal menghapus catatan dari Supabase: ${errorMessage(error)}`, true);
     console.error("Gagal menghapus catatan Supabase:", error);
+  } finally {
+    button.disabled = false;
+  }
+});
+
+incomeList.addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-id][data-action]");
+  if (!button || !currentUser) {
+    return;
+  }
+
+  const income = incomes.find((item) => item.id === button.dataset.id);
+  if (!income) {
+    return;
+  }
+
+  if (button.dataset.action === "edit") {
+    editingIncomeId = income.id;
+    incomeNameInput.value = income.name;
+    incomeAmountInput.value = String(income.amount);
+    incomeDeductionInput.value = income.deduction ? String(income.deduction) : "";
+    incomeDateInput.value = income.date;
+    incomeCategoryInput.value = income.category;
+    incomeDeductionField.hidden = income.category !== "Gaji";
+    incomeAmountLabel.textContent = income.category === "Gaji"
+      ? "Jumlah bruto (Rupiah)"
+      : "Jumlah (Rupiah)";
+    updateIncomeSubcategoryOptions(income.category, income.subcategory);
+    submitIncomeIcon.textContent = "✓";
+    submitIncomeLabel.textContent = "Simpan Perubahan";
+    cancelIncomeEditButton.hidden = false;
+    incomeNameInput.focus();
+    return;
+  }
+
+  if (button.dataset.action !== "delete"
+    || !window.confirm(`Yakin ingin menghapus pemasukan "${income.name}"?`)) {
+    return;
+  }
+
+  button.disabled = true;
+  try {
+    const { data, error } = await supabaseClient
+      .from("incomes")
+      .delete()
+      .eq("id", income.databaseId)
+      .eq("user_id", currentUser.id)
+      .select("id")
+      .maybeSingle();
+    if (error) {
+      throw error;
+    }
+    if (!data) {
+      throw new Error("Pemasukan tidak ditemukan atau tidak dapat dihapus.");
+    }
+
+    incomes = incomes.filter((item) => item.id !== income.id);
+    if (editingIncomeId === income.id) {
+      resetIncomeForm();
+    }
+    renderIncomes();
+    showIncomeNotice("Pemasukan berhasil dihapus.", false);
+  } catch (error) {
+    showIncomeNotice(`Gagal menghapus pemasukan dari Supabase: ${errorMessage(error)}`, true);
+    console.error("Gagal menghapus pemasukan Supabase:", error);
   } finally {
     button.disabled = false;
   }

@@ -8,6 +8,7 @@
     <link rel="stylesheet" href="style.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="supabase-config.js"></script>
+    <script src="mapping.js"></script>
     <script src="script.js" defer></script>
   </head>
   <body>
@@ -28,7 +29,7 @@
         <div>
           <p class="eyebrow">KEUANGAN HARIAN</p>
           <h1>Catatan Pengeluaran</h1>
-          <p class="intro">Masuk untuk melihat dan menyimpan catatan pengeluaranmu.</p>
+          <p class="intro">Masuk untuk melihat dan menyimpan catatan keuanganmu.</p>
         </div>
       </header>
       <section class="panel auth-panel" aria-labelledby="auth-title">
@@ -58,13 +59,22 @@
         <div>
           <p class="eyebrow">KEUANGAN HARIAN</p>
           <h1>Catatan Pengeluaran</h1>
-          <p class="intro">Catat pengeluaranmu, supaya keuangan tetap terpantau.</p>
+          <p class="intro">Catat pemasukan dan pengeluaranmu, supaya keuangan tetap terpantau.</p>
         </div>
       </header>
       <div class="account-bar">
         <span id="account-email"></span>
         <button id="sign-out-button" class="secondary-button" type="button">Keluar</button>
       </div>
+
+      <nav class="app-navigation" aria-label="Menu catatan">
+        <button id="expenses-menu-button" class="secondary-button active" type="button"
+          aria-pressed="true">Pengeluaran</button>
+        <button id="incomes-menu-button" class="secondary-button" type="button"
+          aria-pressed="false">Pemasukan</button>
+        <button id="reports-menu-button" class="secondary-button" type="button"
+          aria-pressed="false">Laporan Bulanan</button>
+      </nav>
 
       <section class="summary-card" aria-labelledby="summary-title">
         <div class="summary-icon" aria-hidden="true">Rp</div>
@@ -92,16 +102,55 @@
         </div>
       </section>
 
-      <section class="panel category-panel" aria-labelledby="category-title">
+      <div id="reports-view" hidden>
+        <section class="panel report-panel" aria-labelledby="report-title">
+          <div class="section-heading category-heading">
+            <div>
+              <p class="eyebrow">RINGKASAN BULANAN</p>
+              <h2 id="report-title">Laporan Bulanan</h2>
+            </div>
+            <label class="month-picker">
+              <span>Bulan dan tahun</span>
+              <input id="summary-month" name="summary-month" type="month" required>
+            </label>
+          </div>
+          <div class="report-tabs" role="tablist" aria-label="Jenis laporan">
+            <button id="standard-report-tab" class="secondary-button active" type="button"
+              role="tab" aria-selected="true" aria-controls="standard-report-content">Ringkasan</button>
+            <button id="mini-pdb-tab" class="secondary-button" type="button"
+              role="tab" aria-selected="false" aria-controls="mini-pdb-content">Mini PDB</button>
+          </div>
+          <p id="report-notice" class="notice" role="status" aria-live="polite"></p>
+        </section>
+
+        <div id="standard-report-content" role="tabpanel" aria-labelledby="standard-report-tab">
+        <section class="panel report-summary-panel" aria-label="Ringkasan keuangan bulanan">
+          <div class="report-summary-grid">
+            <div class="report-total">
+              <span>Total pemasukan (bruto)</span>
+              <strong id="report-income-total">Rp0</strong>
+            </div>
+            <div class="report-total">
+              <span>Total potongan</span>
+              <strong id="report-deduction-total">Rp0</strong>
+            </div>
+            <div class="report-total">
+              <span>Total pengeluaran</span>
+              <strong id="report-expense-total">Rp0</strong>
+            </div>
+            <div class="report-total report-balance">
+              <span>Sisa uang</span>
+              <strong id="report-balance-total">Rp0</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel category-panel" aria-labelledby="category-title">
         <div class="section-heading category-heading">
           <div>
-            <p class="eyebrow">RINGKASAN BULANAN</p>
-            <h2 id="category-title">Total pengeluaran per kategori</h2>
+            <p class="eyebrow">RINCIAN PENGELUARAN</p>
+            <h2 id="category-title">Pengeluaran per kategori</h2>
           </div>
-          <label class="month-picker">
-            <span>Bulan dan tahun</span>
-            <input id="summary-month" name="summary-month" type="month" required>
-          </label>
         </div>
         <div class="month-total">
           <span>Total pengeluaran</span>
@@ -120,7 +169,52 @@
         <p id="month-empty-notice" class="category-empty-state" hidden>Belum ada pengeluaran</p>
         <ul id="category-totals" class="category-totals" aria-label="Total pengeluaran per kategori untuk bulan yang dipilih"></ul>
       </section>
+        </div>
 
+        <div id="mini-pdb-content" role="tabpanel" aria-labelledby="mini-pdb-tab" hidden>
+          <section class="panel mini-pdb-panel" aria-labelledby="mini-pdb-expense-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">PENGELUARAN</p>
+                <h3 id="mini-pdb-expense-title">Konsumsi dan komponen lain</h3>
+              </div>
+            </div>
+            <h4>PKRT</h4>
+            <ul id="mini-pdb-pkrt-list" class="mini-pdb-list"></ul>
+            <ul class="mini-pdb-list mini-pdb-separated">
+              <li><span>Belum dipetakan</span><strong id="mini-pdb-unmapped">Rp0</strong></li>
+              <li><span>Bukan konsumsi</span><strong id="mini-pdb-nonconsumption">Rp0</strong></li>
+            </ul>
+            <h4>Komponen pengeluaran lain</h4>
+            <ul id="mini-pdb-other-expenses" class="mini-pdb-list"></ul>
+          </section>
+
+          <section class="panel mini-pdb-panel" aria-labelledby="mini-pdb-income-title">
+            <div class="section-heading">
+              <div>
+                <p class="eyebrow">PENDAPATAN</p>
+                <h3 id="mini-pdb-income-title">Komponen pendapatan</h3>
+              </div>
+            </div>
+            <ul class="mini-pdb-list">
+              <li><span>Kompensasi tenaga kerja</span><strong id="mini-pdb-compensation">Rp0</strong></li>
+              <li><span>Surplus usaha</span><strong>Rp0</strong></li>
+              <li><span>Pajak neto atas produksi</span><strong>Rp0</strong></li>
+            </ul>
+          </section>
+
+          <section class="panel mini-pdb-savings" aria-labelledby="mini-pdb-savings-title">
+            <div>
+              <p class="eyebrow">RINGKASAN</p>
+              <h3 id="mini-pdb-savings-title">Tabungan ruta</h3>
+            </div>
+            <strong id="mini-pdb-savings">Rp0</strong>
+          </section>
+          <p class="mini-pdb-note">Simulasi · harga berlaku · sewa imputasi belum dihitung · komponen selain PKRT belum tersedia.</p>
+        </div>
+      </div>
+
+      <div id="expenses-view">
       <section class="panel form-panel" aria-labelledby="form-title">
         <div class="section-heading">
           <div>
@@ -163,6 +257,12 @@
               </select>
             </label>
             <label class="field">
+              <span>Subkategori</span>
+              <select id="subcategory" name="subcategory" required disabled>
+                <option value="" disabled selected>Pilih subkategori</option>
+              </select>
+            </label>
+            <label class="field">
               <span>Jenis</span>
               <select id="jenis" name="jenis" required>
                 <option value="Rutin">Rutin</option>
@@ -186,7 +286,14 @@
             <p class="eyebrow">RIWAYATMU</p>
             <h2 id="list-title">Daftar pengeluaran</h2>
           </div>
-          <span id="expense-count" class="count-badge">0 catatan</span>
+          <div class="income-list-tools">
+            <label class="month-picker">
+              <span>Bulan dan tahun</span>
+              <input id="expense-summary-month" name="expense-summary-month"
+                type="month" required>
+            </label>
+            <span id="expense-count" class="count-badge">0 catatan</span>
+          </div>
         </div>
         <p id="notice" class="notice" role="status" aria-live="polite"></p>
         <div id="empty-state" class="empty-state">
@@ -196,6 +303,95 @@
         </div>
         <ul id="expense-list" class="expense-list" aria-label="Daftar catatan pengeluaran"></ul>
       </section>
+      </div>
+
+      <div id="incomes-view" hidden>
+        <section class="panel form-panel" aria-labelledby="income-form-title">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">CATAT YANG MASUK</p>
+              <h2 id="income-form-title">Tambah pemasukan</h2>
+            </div>
+          </div>
+          <form id="income-form">
+            <div class="form-fields income-form-fields">
+              <label class="field">
+                <span>Keterangan</span>
+                <input id="income-name" name="name" type="text" maxlength="80"
+                  placeholder="Contoh: Gaji bulanan" autocomplete="off" required>
+              </label>
+              <label class="field">
+                <span id="income-amount-label">Jumlah (Rupiah)</span>
+                <div class="amount-input">
+                  <span aria-hidden="true">Rp</span>
+                  <input id="income-amount" name="amount" type="number" min="1"
+                    max="9007199254740991" step="1" inputmode="numeric"
+                    placeholder="2500000" required>
+                </div>
+              </label>
+              <label id="income-deduction-field" class="field" hidden>
+                <span>Potongan (PPh, BPJS) (Rupiah)</span>
+                <div class="amount-input">
+                  <span aria-hidden="true">Rp</span>
+                  <input id="income-deduction" name="deduction" type="number" min="0"
+                    max="9007199254740991" step="1" inputmode="numeric"
+                    placeholder="Opsional">
+                </div>
+              </label>
+              <label class="field">
+                <span>Tanggal</span>
+                <input id="income-date" name="date" type="date" required>
+              </label>
+              <label class="field">
+                <span>Kategori</span>
+                <select id="income-category" name="category" required>
+                  <option value="" disabled selected>Pilih kategori</option>
+                  <option value="Gaji">Gaji</option>
+                  <option value="Pemberian">Pemberian</option>
+                  <option value="Lainnya">Lainnya</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Subkategori</span>
+                <select id="income-subcategory" name="subcategory" required disabled>
+                  <option value="" disabled selected>Pilih subkategori</option>
+                </select>
+              </label>
+            </div>
+            <div class="form-actions">
+              <button id="submit-income-button" class="primary-button" type="submit">
+                <span id="submit-income-icon" aria-hidden="true">＋</span>
+                <span id="submit-income-label">Simpan pemasukan</span>
+              </button>
+              <button id="cancel-income-edit-button" class="secondary-button" type="button" hidden>Batal</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel list-panel" aria-labelledby="income-list-title">
+          <div class="section-heading list-heading">
+            <div>
+              <p class="eyebrow">RIWAYATMU</p>
+              <h2 id="income-list-title">Daftar pemasukan</h2>
+            </div>
+            <div class="income-list-tools">
+              <label class="month-picker">
+                <span>Bulan dan tahun</span>
+                <input id="income-summary-month" name="income-summary-month"
+                  type="month" required>
+              </label>
+              <span id="income-count" class="count-badge">0 catatan</span>
+            </div>
+          </div>
+          <p id="income-notice" class="notice" role="status" aria-live="polite"></p>
+          <div id="income-empty-state" class="empty-state">
+            <span class="empty-icon" aria-hidden="true">↙</span>
+            <p class="empty-title">Belum ada pemasukan</p>
+            <p>Pemasukan untuk bulan ini akan muncul di sini.</p>
+          </div>
+          <ul id="income-list" class="expense-list" aria-label="Daftar catatan pemasukan"></ul>
+        </section>
+      </div>
 
       <footer>Catatan tersimpan di akun Supabase-mu.</footer>
     </main>

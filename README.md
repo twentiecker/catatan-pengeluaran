@@ -3,12 +3,20 @@
 Aplikasi web statis dengan HTML, CSS, dan JavaScript tanpa build tool. Data akun
 disimpan di Supabase; Supabase JS dimuat dari CDN.
 
+Menu **Laporan Bulanan** merangkum pemasukan bruto, potongan, pengeluaran, sisa
+uang, kategori pengeluaran, serta pengeluaran rutin dan tidak rutin untuk bulan
+yang dipilih. Tab **Mini PDB** menampilkan simulasi PKRT dan tabungan ruta
+berdasarkan pemetaan subkategori.
+
 ## Persiapan Supabase
 
 1. Buat proyek di Supabase.
 2. Buka **SQL Editor**, tempel isi `supabase/schema.sql`, lalu jalankan. Skrip ini
    membuat tabel pengeluaran, mengaktifkan Row Level Security (RLS), dan membatasi
-   akses setiap pengguna ke datanya sendiri.
+   akses setiap pengguna ke datanya sendiri. Setelah itu, jalankan
+   `supabase/002_kategori_jenis.sql` dan `supabase/003_pemasukan_subkategori.sql`
+   secara berurutan untuk menambahkan kategori, jenis, subkategori, dan tabel
+   pemasukan beserta kebijakan aksesnya.
 3. Buka `supabase-config.js`. Jika memakai proyek sendiri, isi Project URL dan
    publishable key dari pengaturan proyek Supabase. Publishable key boleh digunakan
    di browser; jangan pernah menaruh password, secret key, atau `service_role` key

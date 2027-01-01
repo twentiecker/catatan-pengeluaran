@@ -43,7 +43,17 @@ const authNotice = document.querySelector("#auth-notice");
 const appView = document.querySelector("#app-view");
 const accountEmail = document.querySelector("#account-email");
 const signOutButton = document.querySelector("#sign-out-button");
-const categories = ["Makan", "Transport", "Belanja", "Tagihan", "Lainnya"];
+const categories = [
+  "Makan",
+  "Kebutuhan Dapur",
+  "Kebutuhan Rumah",
+  "Tagihan",
+  "Pendidikan",
+  "Kesehatan",
+  "Transport",
+  "Belanja",
+  "Lainnya",
+];
 const EXPORT_FORMAT = "catatan-pengeluaran";
 const EXPORT_VERSION = 1;
 const rupiahFormatter = new Intl.NumberFormat("id-ID", {

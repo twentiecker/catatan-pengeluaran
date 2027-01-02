@@ -138,6 +138,7 @@ let currentUser = null;
 let expenses = [];
 let incomes = [];
 let calculatorPrices = [];
+let calculatorDraftHasNegative = false;
 let editingExpenseId = null;
 let editingIncomeId = null;
 let activeView = "expenses";
@@ -522,36 +523,36 @@ function resetExpenseForm() {
 
 function formatCalculatorDraftInput() {
   const raw = calculatorPriceInput.value;
-  if (!raw) {
-    return;
-  }
-  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(raw)) {
-    return;
-  }
-
-  const cursor = calculatorPriceInput.selectionStart;
-  const digitsBeforeCursor = raw.slice(0, cursor).replace(/\D/g, "").length;
-  const digits = raw.replace(/\./g, "");
+  const start = calculatorPriceInput.selectionStart ?? raw.length;
+  const end = calculatorPriceInput.selectionEnd ?? start;
+  const digitsBeforeStart = raw.slice(0, start).replace(/\D/g, "").length;
+  const digitsBeforeEnd = raw.slice(0, end).replace(/\D/g, "").length;
+  calculatorDraftHasNegative = raw.includes("-");
+  const digits = raw.replace(/\D/g, "");
   const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   calculatorPriceInput.value = formatted;
 
-  let nextCursor = 0;
-  let digitsSeen = 0;
-  while (nextCursor < formatted.length && digitsSeen < digitsBeforeCursor) {
-    if (/\d/.test(formatted[nextCursor])) {
-      digitsSeen += 1;
+  const positionAfterDigits = (digitCount) => {
+    let digitsSeen = 0;
+    for (let position = 0; position < formatted.length; position += 1) {
+      if (/\d/.test(formatted[position]) && ++digitsSeen === digitCount) {
+        return position + 1;
+      }
     }
-    nextCursor += 1;
-  }
-  calculatorPriceInput.setSelectionRange(nextCursor, nextCursor);
+    return digitCount === 0 ? 0 : formatted.length;
+  };
+  calculatorPriceInput.setSelectionRange(
+    positionAfterDigits(digitsBeforeStart),
+    positionAfterDigits(digitsBeforeEnd),
+  );
 }
 
 function parseCalculatorPrice(value) {
-  const raw = value.trim();
-  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(raw)) {
+  const digits = value.replace(/\./g, "");
+  if (!/^\d+$/.test(digits)) {
     return null;
   }
-  const price = Number(raw.replace(/\./g, ""));
+  const price = Number(digits);
   return Number.isSafeInteger(price) && price > 0 ? price : null;
 }
 
@@ -585,6 +586,10 @@ function renderCalculatorPrices() {
 }
 
 function addCalculatorPrice() {
+  if (calculatorDraftHasNegative) {
+    calculatorNotice.textContent = "Harga tidak boleh negatif.";
+    return false;
+  }
   const price = parseCalculatorPrice(calculatorPriceInput.value);
   if (price === null) {
     calculatorNotice.textContent = "Masukkan harga bilangan bulat yang lebih besar dari 0.";
@@ -599,6 +604,7 @@ function addCalculatorPrice() {
 
   calculatorPrices.push(price);
   calculatorPriceInput.value = "";
+  calculatorDraftHasNegative = false;
   calculatorNotice.textContent = "";
   renderCalculatorPrices();
   calculatorPriceInput.focus();
@@ -612,6 +618,7 @@ function openAmountCalculator() {
 
   calculatorPrices = [];
   calculatorPriceInput.value = "";
+  calculatorDraftHasNegative = false;
   calculatorNotice.textContent = "";
   if (editingExpenseId) {
     const currentAmount = parseCalculatorPrice(amountInput.value);
@@ -1262,6 +1269,7 @@ amountCalculator.addEventListener("cancel", (event) => {
 amountCalculator.addEventListener("close", () => {
   calculatorPrices = [];
   calculatorPriceInput.value = "";
+  calculatorDraftHasNegative = false;
   calculatorNotice.textContent = "";
   renderCalculatorPrices();
 });

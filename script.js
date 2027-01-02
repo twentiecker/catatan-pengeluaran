@@ -138,7 +138,6 @@ let currentUser = null;
 let expenses = [];
 let incomes = [];
 let calculatorPrices = [];
-let calculatorDraftHasNegative = false;
 let editingExpenseId = null;
 let editingIncomeId = null;
 let activeView = "expenses";
@@ -527,7 +526,6 @@ function formatCalculatorDraftInput() {
   const end = calculatorPriceInput.selectionEnd ?? start;
   const digitsBeforeStart = raw.slice(0, start).replace(/\D/g, "").length;
   const digitsBeforeEnd = raw.slice(0, end).replace(/\D/g, "").length;
-  calculatorDraftHasNegative = raw.includes("-");
   const digits = raw.replace(/\D/g, "");
   const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   calculatorPriceInput.value = formatted;
@@ -586,10 +584,6 @@ function renderCalculatorPrices() {
 }
 
 function addCalculatorPrice() {
-  if (calculatorDraftHasNegative) {
-    calculatorNotice.textContent = "Harga tidak boleh negatif.";
-    return false;
-  }
   const price = parseCalculatorPrice(calculatorPriceInput.value);
   if (price === null) {
     calculatorNotice.textContent = "Masukkan harga bilangan bulat yang lebih besar dari 0.";
@@ -604,7 +598,6 @@ function addCalculatorPrice() {
 
   calculatorPrices.push(price);
   calculatorPriceInput.value = "";
-  calculatorDraftHasNegative = false;
   calculatorNotice.textContent = "";
   renderCalculatorPrices();
   calculatorPriceInput.focus();
@@ -618,7 +611,6 @@ function openAmountCalculator() {
 
   calculatorPrices = [];
   calculatorPriceInput.value = "";
-  calculatorDraftHasNegative = false;
   calculatorNotice.textContent = "";
   if (editingExpenseId) {
     const currentAmount = parseCalculatorPrice(amountInput.value);
@@ -1269,7 +1261,6 @@ amountCalculator.addEventListener("cancel", (event) => {
 amountCalculator.addEventListener("close", () => {
   calculatorPrices = [];
   calculatorPriceInput.value = "";
-  calculatorDraftHasNegative = false;
   calculatorNotice.textContent = "";
   renderCalculatorPrices();
 });

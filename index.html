@@ -82,7 +82,11 @@
           <h2 id="summary-title">Total pengeluaran</h2>
           <p id="total" class="total-amount">Rp0</p>
         </div>
-        <span class="summary-caption">Semua catatan</span>
+        <label class="month-picker summary-period-picker">
+          <span>Bulan dan tahun</span>
+          <input id="expense-summary-month" name="expense-summary-month"
+            type="month" required>
+        </label>
       </section>
 
       <section class="panel backup-panel" aria-labelledby="backup-title">
@@ -286,14 +290,7 @@
             <p class="eyebrow">RIWAYATMU</p>
             <h2 id="list-title">Daftar pengeluaran</h2>
           </div>
-          <div class="income-list-tools">
-            <label class="month-picker">
-              <span>Bulan dan tahun</span>
-              <input id="expense-summary-month" name="expense-summary-month"
-                type="month" required>
-            </label>
-            <span id="expense-count" class="count-badge">0 catatan</span>
-          </div>
+          <span id="expense-count" class="count-badge">0 catatan</span>
         </div>
         <p id="notice" class="notice" role="status" aria-live="polite"></p>
         <div id="empty-state" class="empty-state">

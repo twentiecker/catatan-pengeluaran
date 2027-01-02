@@ -262,6 +262,29 @@ h1 {
   box-shadow: 0 14px 30px #245c471c;
 }
 
+.summary-period-picker {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 160px;
+  margin-left: auto;
+  color: #d7e8dd;
+}
+
+.summary-period-picker input {
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid #ffffff70;
+  border-radius: 9px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+}
+
+.summary-period-picker input:focus {
+  border-color: #b7d0bc;
+  outline: 3px solid #ffffff40;
+}
+
 .summary-card::after {
   position: absolute;
   top: -78px;
@@ -301,15 +324,6 @@ h1 {
   font-weight: 800;
   letter-spacing: -1px;
   line-height: 1.25;
-}
-
-.summary-caption {
-  position: absolute;
-  z-index: 1;
-  right: 24px;
-  bottom: 20px;
-  color: #d7e8dd;
-  font-size: 11px;
 }
 
 .panel {
@@ -1018,14 +1032,15 @@ footer {
   }
 
   .summary-card {
+    flex-wrap: wrap;
     min-height: 126px;
     gap: 13px;
     padding: 20px;
   }
 
-  .summary-caption {
-    right: 19px;
-    bottom: 14px;
+  .summary-period-picker {
+    flex: 1 1 100%;
+    margin-left: 60px;
   }
 
   .panel {

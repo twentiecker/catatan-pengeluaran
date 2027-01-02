@@ -39,6 +39,7 @@ const miniPdbTab = document.querySelector("#mini-pdb-tab");
 const standardReportContent = document.querySelector("#standard-report-content");
 const miniPdbContent = document.querySelector("#mini-pdb-content");
 const summaryCard = document.querySelector(".summary-card");
+const summaryTitleElement = document.querySelector("#summary-title");
 const submitExpenseButton = document.querySelector("#submit-expense-button");
 const submitExpenseIcon = document.querySelector("#submit-expense-icon");
 const submitExpenseLabel = document.querySelector("#submit-expense-label");
@@ -112,6 +113,10 @@ const rupiahFormatter = new Intl.NumberFormat("id-ID", {
 });
 const dateFormatter = new Intl.DateTimeFormat("id-ID", {
   day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+const monthFormatter = new Intl.DateTimeFormat("id-ID", {
   month: "long",
   year: "numeric",
 });
@@ -604,7 +609,9 @@ function renderExpenses() {
     expenseList.append(item);
   }
 
-  const total = expenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const total = visibleExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const monthLabel = monthFormatter.format(new Date(`${getSelectedMonth()}-01T00:00:00`));
+  summaryTitleElement.textContent = `Total pengeluaran ${monthLabel}`;
   totalElement.textContent = formatRupiah(total);
   countElement.textContent = `${visibleExpenses.length} catatan`;
   emptyState.hidden = visibleExpenses.length > 0;

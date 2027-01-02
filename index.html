@@ -238,7 +238,7 @@
               <div class="amount-input">
                 <span aria-hidden="true">Rp</span>
                 <input id="amount" name="amount" type="number" min="1" max="9007199254740991" step="1"
-                  inputmode="numeric" placeholder="25000" required>
+                  inputmode="numeric" placeholder="25000" aria-haspopup="dialog" readonly required>
               </div>
             </label>
             <label class="field">
@@ -283,6 +283,35 @@
           </div>
         </form>
       </section>
+
+      <dialog id="amount-calculator" class="amount-calculator" aria-labelledby="amount-calculator-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">JUMLAH PENGELUARAN</p>
+            <h2 id="amount-calculator-title">Kalkulator penjumlahan</h2>
+          </div>
+        </div>
+        <form id="calculator-entry-form" class="calculator-entry-form">
+          <label class="field" for="calculator-price-input">
+            <span>Harga</span>
+            <input id="calculator-price-input" type="text" inputmode="numeric"
+              autocomplete="off" placeholder="Contoh: 25.000">
+          </label>
+          <button class="primary-button calculator-add-button" type="submit"
+            aria-label="Tambahkan harga">+</button>
+        </form>
+        <p id="calculator-notice" class="notice" role="status" aria-live="polite"></p>
+        <ul id="calculator-price-list" class="calculator-price-list"
+          aria-label="Daftar harga"></ul>
+        <div class="calculator-total">
+          <span>Total</span>
+          <strong id="calculator-total">Rp0</strong>
+        </div>
+        <div class="form-actions calculator-actions">
+          <button id="calculator-use-total" class="primary-button" type="button">Pakai total</button>
+          <button id="calculator-cancel" class="secondary-button" type="button">Batal</button>
+        </div>
+      </dialog>
 
       <section class="panel list-panel" aria-labelledby="list-title">
         <div class="section-heading list-heading">

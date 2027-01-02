@@ -4,6 +4,14 @@ const LEGACY_STORAGE_KEY = "catatan-pengeluaran-v1";
 const expenseForm = document.querySelector("#expense-form");
 const nameInput = document.querySelector("#name");
 const amountInput = document.querySelector("#amount");
+const amountCalculator = document.querySelector("#amount-calculator");
+const calculatorEntryForm = document.querySelector("#calculator-entry-form");
+const calculatorPriceInput = document.querySelector("#calculator-price-input");
+const calculatorNotice = document.querySelector("#calculator-notice");
+const calculatorPriceList = document.querySelector("#calculator-price-list");
+const calculatorTotalElement = document.querySelector("#calculator-total");
+const calculatorUseTotalButton = document.querySelector("#calculator-use-total");
+const calculatorCancelButton = document.querySelector("#calculator-cancel");
 const dateInput = document.querySelector("#date");
 const categoryInput = document.querySelector("#category");
 const subcategoryInput = document.querySelector("#subcategory");
@@ -129,6 +137,7 @@ let supabaseClient = null;
 let currentUser = null;
 let expenses = [];
 let incomes = [];
+let calculatorPrices = [];
 let editingExpenseId = null;
 let editingIncomeId = null;
 let activeView = "expenses";
@@ -509,6 +518,114 @@ function resetExpenseForm() {
   submitExpenseIcon.textContent = "＋";
   submitExpenseLabel.textContent = "Simpan catatan";
   cancelEditButton.hidden = true;
+}
+
+function formatCalculatorDraftInput() {
+  const raw = calculatorPriceInput.value;
+  if (!raw) {
+    return;
+  }
+  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(raw)) {
+    return;
+  }
+
+  const cursor = calculatorPriceInput.selectionStart;
+  const digitsBeforeCursor = raw.slice(0, cursor).replace(/\D/g, "").length;
+  const digits = raw.replace(/\./g, "");
+  const formatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  calculatorPriceInput.value = formatted;
+
+  let nextCursor = 0;
+  let digitsSeen = 0;
+  while (nextCursor < formatted.length && digitsSeen < digitsBeforeCursor) {
+    if (/\d/.test(formatted[nextCursor])) {
+      digitsSeen += 1;
+    }
+    nextCursor += 1;
+  }
+  calculatorPriceInput.setSelectionRange(nextCursor, nextCursor);
+}
+
+function parseCalculatorPrice(value) {
+  const raw = value.trim();
+  if (!/^(?:\d+|\d{1,3}(?:\.\d{3})+)$/.test(raw)) {
+    return null;
+  }
+  const price = Number(raw.replace(/\./g, ""));
+  return Number.isSafeInteger(price) && price > 0 ? price : null;
+}
+
+function renderCalculatorPrices() {
+  calculatorPriceList.replaceChildren();
+  if (calculatorPrices.length === 0) {
+    const emptyItem = document.createElement("li");
+    emptyItem.className = "calculator-empty";
+    emptyItem.textContent = "Belum ada harga ditambahkan.";
+    calculatorPriceList.append(emptyItem);
+  } else {
+    calculatorPrices.forEach((price, index) => {
+      const item = document.createElement("li");
+      const value = document.createElement("span");
+      value.textContent = formatRupiah(price);
+
+      const removeButton = document.createElement("button");
+      removeButton.className = "delete-button";
+      removeButton.type = "button";
+      removeButton.dataset.index = String(index);
+      removeButton.setAttribute("aria-label", `Hapus harga ${formatRupiah(price)}`);
+      removeButton.textContent = "×";
+
+      item.append(value, removeButton);
+      calculatorPriceList.append(item);
+    });
+  }
+
+  const total = calculatorPrices.reduce((sum, price) => sum + price, 0);
+  calculatorTotalElement.textContent = formatRupiah(total);
+}
+
+function addCalculatorPrice() {
+  const price = parseCalculatorPrice(calculatorPriceInput.value);
+  if (price === null) {
+    calculatorNotice.textContent = "Masukkan harga bilangan bulat yang lebih besar dari 0.";
+    return false;
+  }
+
+  const currentTotal = calculatorPrices.reduce((sum, item) => sum + item, 0);
+  if (!Number.isSafeInteger(currentTotal + price)) {
+    calculatorNotice.textContent = "Total harga melebihi batas angka yang dapat diproses dengan aman.";
+    return false;
+  }
+
+  calculatorPrices.push(price);
+  calculatorPriceInput.value = "";
+  calculatorNotice.textContent = "";
+  renderCalculatorPrices();
+  calculatorPriceInput.focus();
+  return true;
+}
+
+function openAmountCalculator() {
+  if (amountCalculator.open) {
+    return;
+  }
+
+  calculatorPrices = [];
+  calculatorPriceInput.value = "";
+  calculatorNotice.textContent = "";
+  if (editingExpenseId) {
+    const currentAmount = parseCalculatorPrice(amountInput.value);
+    if (currentAmount !== null) {
+      calculatorPrices.push(currentAmount);
+    }
+  }
+  renderCalculatorPrices();
+  amountCalculator.showModal();
+  calculatorPriceInput.focus();
+}
+
+function closeAmountCalculator() {
+  amountCalculator.close();
 }
 
 function resetIncomeForm() {
@@ -1097,6 +1214,57 @@ dateInput.value = getToday();
 incomeDateInput.value = getToday();
 updateSubcategoryOptions(categoryInput.value);
 updateIncomeSubcategoryOptions(incomeCategoryInput.value);
+amountInput.addEventListener("click", openAmountCalculator);
+amountInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" || event.key === " ") {
+    event.preventDefault();
+    openAmountCalculator();
+  }
+});
+calculatorPriceInput.addEventListener("input", formatCalculatorDraftInput);
+calculatorEntryForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  addCalculatorPrice();
+});
+calculatorPriceList.addEventListener("click", (event) => {
+  const button = event.target.closest("button[data-index]");
+  if (!button) {
+    return;
+  }
+  calculatorPrices.splice(Number(button.dataset.index), 1);
+  calculatorNotice.textContent = "";
+  renderCalculatorPrices();
+  calculatorPriceInput.focus();
+});
+calculatorUseTotalButton.addEventListener("click", () => {
+  if (calculatorPriceInput.value && !addCalculatorPrice()) {
+    return;
+  }
+  if (calculatorPrices.length === 0) {
+    calculatorNotice.textContent = "Tambahkan setidaknya satu harga sebelum memakai total.";
+    return;
+  }
+
+  amountInput.value = String(calculatorPrices.reduce((sum, price) => sum + price, 0));
+  closeAmountCalculator();
+});
+calculatorCancelButton.addEventListener("click", closeAmountCalculator);
+amountCalculator.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeAmountCalculator();
+  }
+});
+amountCalculator.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeAmountCalculator();
+});
+amountCalculator.addEventListener("close", () => {
+  calculatorPrices = [];
+  calculatorPriceInput.value = "";
+  calculatorNotice.textContent = "";
+  renderCalculatorPrices();
+});
 categoryInput.addEventListener("change", () => updateSubcategoryOptions(categoryInput.value));
 incomeCategoryInput.addEventListener("change", () => {
   updateIncomeSubcategoryOptions(incomeCategoryInput.value);
